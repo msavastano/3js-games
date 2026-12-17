@@ -2,6 +2,14 @@
 
 Browser 3D games built with [three.js](https://threejs.org).
 
+## Games
+
+| Game | What it is |
+|---|---|
+| [Sunveil](games/sunveil/) | Build a Dyson swarm around a moody star: place collector panels on orbits, manage heat and collisions, and turn your shield to block solar flares |
+
+Run any game with a static server, e.g. `npx serve games/sunveil`.
+
 ## Claude skill: `threejs-game`
 
 `.claude/skills/threejs-game/` teaches Claude how to build three.js games well. Claude Code
