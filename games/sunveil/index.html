@@ -69,6 +69,25 @@
     button { font: inherit; font-size: 20px; font-weight: 700; padding: 12px 32px; border-radius: 999px; border: 0;
       background: var(--accent); color: #1b1b2f; cursor: pointer; }
     button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    button.ghost { background: #1b2140; color: #eef2ff; border: 1px solid #ffffff40; }
+    #coach { display: none; max-width: min(94vw, 680px); font-size: 15px; line-height: 1.45; border-color: #ffc46b66; }
+    #coach .coach-title { font-weight: 800; color: var(--accent); margin-bottom: 2px; }
+    #coach .badge { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px;
+      background: var(--accent); color: #1b1b2f; margin-right: 6px; vertical-align: 2px; }
+    #democtl { display: none; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+    #democtl button { font-size: 15px; padding: 10px 16px; background: #1b2140; color: #dfe6ff; border: 1px solid var(--line); }
+    #democtl button.speed { width: 54px; padding: 10px 0; }
+    #democtl button.speed.on { background: var(--accent); color: #1b1b2f; border-color: var(--accent); }
+    body.demo[data-state="playing"] #coach { display: block; }
+    body.demo[data-state="playing"] #democtl { display: flex; }
+    body.demo #hint, body.demo #toolbar .play-only { display: none !important; }
+    #over-lessons, #over-lessons-title { display: none; }
+    body.demo #over-lessons { display: block; }
+    body.demo #over-lessons-title { display: block; font-weight: 800; color: var(--accent); }
+    body.demo #over-stats { display: none; }
+    #watch-again { display: none; }
+    body.demo #watch-again { display: inline-block; }
     @media (max-width: 640px) {
       #top { flex-wrap: wrap; }
       #econ { min-width: 0; flex: 1 1 40%; }
@@ -78,6 +97,10 @@
       .detail { font-size: 11px; }
       .rules { font-size: 14px; }
       #hint { font-size: 13px; }
+      #coach { font-size: 13px; padding: 8px 12px; }
+      #democtl { gap: 6px; }
+      #democtl button { font-size: 13px; padding: 8px 10px; }
+      #democtl button.speed { width: 40px; padding: 8px 0; }
     }
   </style>
   <script type="importmap">
@@ -113,10 +136,21 @@
 
     <div id="bottom">
       <div id="hint" class="card"></div>
+      <div id="coach" class="card" aria-live="polite">
+        <div class="coach-title"><span class="badge">Coach</span><span id="coach-title"></span></div>
+        <div id="coach-text"></div>
+      </div>
+      <div id="democtl">
+        <button class="speed secondary" data-action="speed" data-speed="1">1×</button>
+        <button class="speed secondary" data-action="speed" data-speed="2">2×</button>
+        <button class="speed secondary" data-action="speed" data-speed="4">4×</button>
+        <button class="secondary" data-action="takeover">Take over</button>
+        <button class="secondary" data-action="exit">Exit demo</button>
+      </div>
       <div id="toolbar">
-        <button class="rot secondary" id="rot-left" aria-label="Turn shield counter-clockwise">⟲</button>
-        <button class="shield" id="buy-shield" data-action="shield">Shield plate</button>
-        <button class="rot secondary" id="rot-right" aria-label="Turn shield clockwise">⟳</button>
+        <button class="rot secondary play-only" id="rot-left" aria-label="Turn shield counter-clockwise">⟲</button>
+        <button class="shield play-only" id="buy-shield" data-action="shield">Shield plate</button>
+        <button class="rot secondary play-only" id="rot-right" aria-label="Turn shield clockwise">⟳</button>
         <button class="secondary" id="mute" data-action="mute" aria-label="Toggle sound">Sound on</button>
       </div>
     </div>
@@ -132,7 +166,11 @@
         <li><b>Solar flares</b> mostly erupt from the dark sunspots. Turn your <b>shield</b> onto the red wedge: <kbd>A</kbd> <kbd>D</kbd>, or click near the star.</li>
         <li>Keep <b>output above demand</b> or your homeworld blacks out. Hold <b>90% sphere power</b> to win.</li>
       </ul>
-      <button data-action="start">Launch</button>
+      <div class="row">
+        <button data-action="start">Launch</button>
+        <button class="ghost" data-action="demo">Watch a demo</button>
+      </div>
+      <p class="small">New here? The demo plays a full game and explains the orbit strategy as it goes.</p>
       <p class="small">Drag to orbit the camera · wheel or pinch to zoom · <kbd>B</kbd> shield plate · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
     </div>
 
@@ -145,7 +183,12 @@
       <h2 id="over-title">Blackout</h2>
       <p id="over-text"></p>
       <div class="stats" id="over-stats"></div>
-      <button data-action="restart">Play again</button>
+      <p id="over-lessons-title">How to play it yourself</p>
+      <ul class="rules" id="over-lessons"></ul>
+      <div class="row">
+        <button data-action="restart" id="restart-btn">Play again</button>
+        <button class="ghost" data-action="demo" id="watch-again">Watch again</button>
+      </div>
     </div>
   </div>
 

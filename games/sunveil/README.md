@@ -11,6 +11,12 @@ npx serve games/sunveil
 
 No build step: `index.html` + ES modules, three.js r187 from a pinned CDN import map.
 
+New to it? Press **Watch a demo** on the menu. The AI plays a whole game (about 3.5 minutes, at
+2× speed by default) while a coach explains each choice: which orbit and why, when to buy shield
+plates, where the shield waits between flares, and why it never spreads out. You can switch
+between 1×, 2× and 4× speed, or press **Take over** at any point to keep playing the AI's swarm
+yourself. The end screen sums up the strategy in six points.
+
 ## How to play
 
 | Action | Mouse / keyboard | Touch |
@@ -51,6 +57,7 @@ No build step: `index.html` + ES modules, three.js r187 from a pinned CDN import
 | `src/config.js` | Every tuning number |
 | `src/sim.js` | The rules: orbits, light, heat, flares, shields, debris, economy. No three.js, no DOM |
 | `src/ai.js` | A builder AI that plays through the same actions as the human |
+| `src/coach.js` | Captions for the demo: watches the sim while the AI plays and explains its choices |
 | `src/view.js` | three.js rendering of the sim (star shader, instanced panels, flare shader, shield) |
 | `src/main.js` | States, human controls, HUD, sound, loop, `window.__game` test hook |
 | `src/input.js`, `src/sfx.js`, `src/fx.js` | Click/drag/pinch input, procedural sound, particles and shake |
@@ -80,7 +87,8 @@ which `sim._checkEnd` already does per builder). Panels already tint by owner (`
 ```bash
 node games/sunveil/tests/balance.mjs          # rules only, no browser: AI wins in ~3.5 min, idle loses, no shields loses
 node games/sunveil/tests/playtest.mjs --out playtest-out   # real clicks/taps in headless Chromium + screenshots
+node games/sunveil/tests/record-demo.mjs --out sunveil-demo.mp4   # renders the narrated demo to video (needs ffmpeg)
 node .claude/skills/threejs-game/scripts/smoke-test.mjs games/sunveil --monkey 30
 ```
 
-`playtest.mjs` and the smoke test need Playwright (`npm i -D playwright && npx playwright install chromium`).
+`playtest.mjs`, `record-demo.mjs` and the smoke test need Playwright (`npm i -D playwright && npx playwright install chromium`).
