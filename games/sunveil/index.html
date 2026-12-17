@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Sunveil · build a Dyson swarm</title>
+  <style>
+    :root { --bg: #04050d; --accent: #ffc46b; --shield: #6ff3ff; --good: #7cff6b; --bad: #ff4d6d; --warn: #ffc14d;
+      --panel: #0b0f22d9; --line: #ffffff1f; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eef2ff;
+      user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    canvas { display: block; touch-action: none; outline: none; }
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px;
+      backdrop-filter: blur(4px); box-shadow: 0 4px 18px #0007; }
+    #top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px;
+      justify-content: space-between; align-items: flex-start; }
+    #econ { min-width: 170px; }
+    #bank { font-size: 26px; font-weight: 800; color: var(--accent); }
+    #net { font-size: 15px; font-weight: 700; margin-left: 6px; }
+    .detail { font-size: 12px; opacity: 0.75; margin-top: 2px; line-height: 1.4; }
+    #goal { flex: 0 1 340px; text-align: center; }
+    #goal .label { font-size: 13px; opacity: 0.8; }
+    #power { font-size: 22px; font-weight: 800; }
+    .bar { position: relative; height: 8px; border-radius: 4px; background: #ffffff14; margin: 4px 0 3px; overflow: hidden; }
+    .bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #ff9a3c, var(--accent)); transition: width 0.25s; }
+    .bar .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; left: 90%; }
+    #starbox { text-align: right; min-width: 150px; }
+    #mood { font-weight: 800; }
+    #mood.Calm { color: #9fd7ff; } #mood.Restless { color: var(--warn); } #mood.Stormy { color: var(--bad); }
+    #flarewarn { display: none; font-weight: 800; color: var(--bad); font-size: 14px; animation: blink 0.5s infinite alternate; }
+    #flarewarn.show { display: block; }
+    #blackout { display: none; margin-top: 6px; color: var(--bad); font-weight: 800; font-size: 13px; }
+    #blackout.show { display: block; animation: blink 0.4s infinite alternate; }
+    @keyframes blink { from { opacity: 1; } to { opacity: 0.45; } }
+    #bottom { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    #hint { max-width: min(92vw, 640px); text-align: center; font-size: 14px; line-height: 1.4; }
+    #hint:empty { display: none; }
+    #toolbar { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+    #toolbar button { font-size: 15px; padding: 10px 16px; }
+    #toolbar .rot { width: 54px; padding: 10px 0; font-size: 20px; display: none; }
+    #toolbar.has-shield .rot { display: inline-block; }
+    #toolbar button.secondary { background: #1b2140; color: #dfe6ff; border: 1px solid var(--line); }
+    #toolbar button.shield { background: var(--shield); color: #062026; }
+    #toolbar button:disabled { opacity: 0.45; cursor: default; }
+    kbd { font: inherit; font-size: 0.8em; padding: 1px 5px; border-radius: 4px; background: #ffffff1f; border: 1px solid #ffffff33; }
+    #tooltip { position: fixed; display: none; padding: 6px 10px; font-size: 13px; line-height: 1.45; max-width: 260px;
+      transform: translate(14px, 14px); pointer-events: none; }
+    #tooltip.show { display: block; }
+    #tooltip .bad { color: var(--bad); } #tooltip .good { color: var(--good); } #tooltip .warn { color: var(--warn); }
+    #toast { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); padding: 8px 16px; font-weight: 700;
+      opacity: 0; transition: opacity 0.2s; }
+    #toast.show { opacity: 1; }
+    .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; text-align: center; padding: 20px; background: #04050dcc; pointer-events: auto; overflow-y: auto; }
+    .screen.show { display: flex; }
+    #menu { background: radial-gradient(ellipse at center, #04050d55 0%, #04050ddd 70%); }
+    .screen h1 { font-size: clamp(44px, 10vw, 92px); margin: 0; letter-spacing: 0.14em; color: var(--accent);
+      text-shadow: 0 0 30px #ff8a3c88; }
+    .screen h2 { font-size: clamp(32px, 7vw, 56px); margin: 0; }
+    .screen p { margin: 0; opacity: 0.88; max-width: 36em; line-height: 1.5; }
+    .tag { font-size: 18px; }
+    .rules { text-align: left; max-width: 34em; margin: 0; padding: 12px 16px 12px 34px; line-height: 1.5; font-size: 15px; }
+    .rules li { margin: 4px 0; }
+    .small { font-size: 13px; opacity: 0.7; }
+    .stats { display: grid; grid-template-columns: auto auto; gap: 4px 18px; text-align: left; font-size: 15px; }
+    .stats b { color: var(--accent); text-align: right; }
+    button { font: inherit; font-size: 20px; font-weight: 700; padding: 12px 32px; border-radius: 999px; border: 0;
+      background: var(--accent); color: #1b1b2f; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    @media (max-width: 640px) {
+      #top { flex-wrap: wrap; }
+      #econ { min-width: 0; flex: 1 1 40%; }
+      #starbox { min-width: 0; flex: 1 1 40%; }
+      #goal { order: 3; flex: 1 1 100%; }
+      #bank { font-size: 22px; }
+      .detail { font-size: 11px; }
+      .rules { font-size: 14px; }
+      #hint { font-size: 13px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div id="top">
+      <div id="econ" class="card">
+        <div><span id="bank">0</span><span id="net"></span></div>
+        <div class="detail" id="flow"></div>
+        <div id="blackout"></div>
+      </div>
+      <div id="goal" class="card">
+        <div class="label">Sphere power <span id="power">0%</span> <span class="small">/ goal 90%</span></div>
+        <div class="bar"><div class="fill" id="powerbar"></div><div class="mark"></div></div>
+        <div class="detail" id="goaldetail"></div>
+      </div>
+      <div id="starbox" class="card">
+        <div>Star: <span id="mood" class="Calm">Calm</span></div>
+        <div class="detail" id="stardetail"></div>
+        <div id="flarewarn">FLARE INCOMING</div>
+      </div>
+    </div>
+
+    <div id="toast" class="card"></div>
+
+    <div id="bottom">
+      <div id="hint" class="card"></div>
+      <div id="toolbar">
+        <button class="rot secondary" id="rot-left" aria-label="Turn shield counter-clockwise">⟲</button>
+        <button class="shield" id="buy-shield" data-action="shield">Shield plate</button>
+        <button class="rot secondary" id="rot-right" aria-label="Turn shield clockwise">⟳</button>
+        <button class="secondary" id="mute" data-action="mute" aria-label="Toggle sound">Sound on</button>
+      </div>
+    </div>
+
+    <div id="tooltip" class="card"></div>
+
+    <div id="menu" class="screen show">
+      <h1>SUNVEIL</h1>
+      <p class="tag">Wrap a moody young star in a swarm of light collectors.</p>
+      <ul class="rules">
+        <li><b>Click around the star</b> to launch a collector panel. Panels on one orbit move together, and a full orbit catches all of the light.</li>
+        <li><b>Closer orbits</b> need fewer panels but run hot: hot panels lose efficiency and burn up in flares. Orbits too close together collide.</li>
+        <li><b>Solar flares</b> mostly erupt from the dark sunspots. Turn your <b>shield</b> onto the red wedge: <kbd>A</kbd> <kbd>D</kbd>, or click near the star.</li>
+        <li>Keep <b>output above demand</b> or your homeworld blacks out. Hold <b>90% sphere power</b> to win.</li>
+      </ul>
+      <button data-action="start">Launch</button>
+      <p class="small">Drag to orbit the camera · wheel or pinch to zoom · <kbd>B</kbd> shield plate · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
+    </div>
+
+    <div id="paused" class="screen">
+      <h2>Paused</h2>
+      <button data-action="resume">Resume</button>
+    </div>
+
+    <div id="over" class="screen">
+      <h2 id="over-title">Blackout</h2>
+      <p id="over-text"></p>
+      <div class="stats" id="over-stats"></div>
+      <button data-action="restart">Play again</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
