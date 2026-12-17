@@ -7,8 +7,9 @@ Browser 3D games built with [three.js](https://threejs.org).
 | Game | What it is |
 |---|---|
 | [Sunveil](games/sunveil/) | Build a Dyson swarm around a moody star: place collector panels on orbits, manage heat and collisions, and turn your shield to block solar flares |
+| [Wirebound](games/wirebound/) | A neon wireframe beat 'em up across three eras (fantasy, steampunk, sci-fi): fight in depth, find better weapons, beat a boss per era |
 
-Run any game with a static server, e.g. `npx serve games/sunveil`.
+Run any game with a static server, e.g. `npx serve games/wirebound`.
 
 ## Claude skill: `threejs-game`
 

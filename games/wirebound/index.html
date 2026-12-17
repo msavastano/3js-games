@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Wirebound · a neon wireframe brawler</title>
+  <style>
+    :root { --bg: #05030f; --cyan: #3fd4ff; --pink: #ff4fd8; --gold: #ffe95a; --red: #ff3d6e; --ink: #eaf6ff; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    canvas { display: block; touch-action: none; outline: none; }
+    .glow { text-shadow: 0 0 6px currentColor, 0 0 18px currentColor; }
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    #hud .bar { position: relative; height: 12px; border: 1px solid currentColor; background: #000a; box-shadow: 0 0 8px currentColor; }
+    #hud .bar > i { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
+    #heroPanel { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 12px; width: min(330px, 42vw); color: var(--cyan); }
+    #heroPanel .row { display: flex; align-items: center; gap: 10px; }
+    #heroName { font-weight: 800; letter-spacing: 0.18em; font-size: 15px; }
+    #lives { color: var(--pink); letter-spacing: 0.15em; font-size: 14px; }
+    #hpBar { margin-top: 5px; color: var(--cyan); }
+    #hpFill { background: linear-gradient(90deg, #2fa8ff, #3fffd4); width: 100%; transition: width 0.12s; }
+    #hpLag { background: #ff3d6e; width: 100%; transition: width 0.6s 0.25s; }
+    #shBar { height: 5px; margin-top: 3px; width: 50%; color: #4fc3ff; visibility: hidden; }
+    #shFill { background: repeating-linear-gradient(90deg, #4fc3ff 0 6px, #ffffff 6px 8px); width: 0%; }
+    #weaponRow { margin-top: 6px; font-size: 13px; color: var(--gold); display: flex; gap: 8px; align-items: baseline; }
+    #weaponTier { letter-spacing: 0.1em; }
+    #fury { color: #ff9a2f; font-size: 12px; margin-top: 3px; height: 14px; }
+    #scorePanel { position: absolute; right: max(14px, env(safe-area-inset-right)); top: 12px; text-align: right; color: var(--pink); }
+    #score { font-size: 24px; font-weight: 800; letter-spacing: 0.08em; }
+    #levelName { font-size: 12px; opacity: 0.85; letter-spacing: 0.12em; }
+    #combo { position: absolute; right: 18px; top: 34%; text-align: right; color: var(--gold); font-weight: 900; opacity: 0; transition: opacity 0.2s; }
+    #combo b { font-size: 44px; display: block; line-height: 1; }
+    #combo span { font-size: 14px; letter-spacing: 0.3em; }
+    #bossPanel { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(620px, 80vw); color: var(--red); display: none; }
+    #bossPanel.show { display: block; }
+    #bossName { font-size: 14px; letter-spacing: 0.2em; margin-bottom: 5px; font-weight: 800; }
+    #bossBar { height: 14px; }
+    #bossFill { background: linear-gradient(90deg, #ff3d6e, #ff9a2f); width: 100%; transition: width 0.15s; }
+    #go { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); font-size: 46px; font-weight: 900; color: var(--gold); display: none; animation: blink 0.6s steps(2) infinite; }
+    #go.show { display: block; }
+    @keyframes blink { 50% { opacity: 0.15; } }
+    #toast { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); text-align: center; font-weight: 800; letter-spacing: 0.12em; opacity: 0; transition: opacity 0.25s; max-width: 90vw; }
+    #toast.show { opacity: 1; }
+    #toast .t1 { font-size: clamp(22px, 4vw, 34px); }
+    #toast .t2 { font-size: 13px; opacity: 0.9; margin-top: 6px; letter-spacing: 0.06em; font-weight: 600; }
+    #bossCard { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: var(--red); display: none; }
+    #bossCard.show { display: block; animation: slideIn 0.5s ease-out; }
+    #bossCard .n { font-size: clamp(30px, 7vw, 64px); font-weight: 900; letter-spacing: 0.12em; }
+    #bossCard .t { font-size: 14px; letter-spacing: 0.35em; opacity: 0.9; }
+    @keyframes slideIn { from { transform: translateX(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
+    #floaters span { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 18px; white-space: nowrap; will-change: transform; display: none; }
+    #flash { position: fixed; inset: 0; pointer-events: none; background: #ff2040; opacity: 0; transition: opacity 0.25s; }
+    #hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 12px; opacity: 0.6; letter-spacing: 0.08em; white-space: nowrap; }
+
+    .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; text-align: center; padding: 24px; background: radial-gradient(ellipse at center, #05030fb0, #05030fee); pointer-events: auto; overflow-y: auto; }
+    .screen.show { display: flex; }
+    .screen.light { background: radial-gradient(ellipse at center, #05030f99, #05030fd0); }
+    .screen h1 { font-size: clamp(44px, 10vw, 104px); margin: 0; letter-spacing: 0.14em; color: var(--cyan); font-weight: 900; }
+    .screen h2 { font-size: clamp(28px, 6vw, 52px); margin: 0; letter-spacing: 0.12em; color: var(--pink); }
+    .screen h3 { margin: 0; font-size: 14px; letter-spacing: 0.4em; color: var(--gold); font-weight: 600; }
+    .screen p { margin: 0; opacity: 0.9; max-width: 36em; line-height: 1.6; }
+    .tag { color: var(--pink); letter-spacing: 0.3em; font-size: 13px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    button { font: inherit; font-size: 17px; font-weight: 800; letter-spacing: 0.12em; padding: 11px 26px; border-radius: 4px;
+      border: 2px solid var(--cyan); background: #3fd4ff18; color: var(--cyan); cursor: pointer; text-transform: uppercase;
+      box-shadow: 0 0 12px #3fd4ff66, inset 0 0 12px #3fd4ff33; }
+    button:hover, button:focus-visible { background: #3fd4ff33; outline: none; box-shadow: 0 0 22px #3fd4ffaa, inset 0 0 14px #3fd4ff55; }
+    button.alt { border-color: var(--pink); color: var(--pink); background: #ff4fd818; box-shadow: 0 0 12px #ff4fd866; }
+    button.small { font-size: 13px; padding: 8px 16px; }
+    button:disabled { opacity: 0.3; cursor: default; }
+    .controls { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 13px; text-align: left; opacity: 0.85; }
+    .controls b { color: var(--gold); font-weight: 700; }
+    kbd { border: 1px solid #ffffff55; border-radius: 3px; padding: 0 5px; font: inherit; }
+    .results { display: grid; grid-template-columns: auto auto; gap: 6px 26px; font-size: 16px; text-align: left; }
+    .results span:nth-child(even) { text-align: right; color: var(--gold); }
+    .grade { font-size: 72px; font-weight: 900; color: var(--gold); line-height: 1; }
+
+    #touch { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: none;
+      grid-template-columns: 74px 74px; gap: 12px; pointer-events: auto; }
+    #touch.show { display: grid; }
+    #touch div { width: 74px; height: 74px; border-radius: 50%; border: 2px solid; display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.08em; touch-action: none; background: #0008; }
+    #touch div.held { background: #fff3; }
+    #touch [data-btn=BtnAttack] { color: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+    #touch [data-btn=BtnHeavy] { color: var(--pink); box-shadow: 0 0 12px var(--pink); }
+    #touch [data-btn=BtnJump] { color: var(--gold); box-shadow: 0 0 12px var(--gold); }
+    #touch [data-btn=BtnDash] { color: #7dff4d; box-shadow: 0 0 12px #7dff4d; }
+    #pauseBtn { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 62px; width: 40px; height: 40px; padding: 0; font-size: 16px; display: none; pointer-events: auto; }
+    #pauseBtn.show { display: block; }
+    #stick { position: fixed; left: 0; top: 0; width: 120px; height: 120px; border-radius: 50%; border: 2px solid #3fd4ff88; display: none; pointer-events: none; }
+    #stick i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #3fd4ff55; display: block; }
+    #rotate { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); font-size: 12px; color: var(--gold); display: none; white-space: nowrap; }
+    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: block; top: auto; bottom: 20px; left: 14px; transform: none; white-space: normal; max-width: 42vw; text-align: left; line-height: 1.4; } }
+    @media (max-height: 500px) { #combo b { font-size: 30px; } #heroPanel { width: min(260px, 40vw); } }
+  </style>
+  <!-- One import map, one pinned version. Every addon import goes through "three/addons/". -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div id="heroPanel" style="display:none">
+      <div class="row"><span id="heroName" class="glow">KAI</span><span id="lives" class="glow"></span></div>
+      <div id="hpBar" class="bar"><i id="hpLag"></i><i id="hpFill"></i></div>
+      <div id="shBar" class="bar"><i id="shFill"></i></div>
+      <div id="weaponRow"><span id="weaponName" class="glow"></span><span id="weaponTier"></span></div>
+      <div id="fury"></div>
+    </div>
+    <div id="scorePanel" style="display:none"><div id="score" class="glow">0</div><div id="levelName"></div></div>
+    <div id="combo"><b class="glow" id="comboN">0</b><span>HITS</span></div>
+    <div id="bossPanel"><div id="bossName" class="glow"></div><div id="bossBar" class="bar"><i id="bossFill"></i></div></div>
+    <div id="go" class="glow">GO ➜</div>
+    <div id="toast"><div class="t1 glow"></div><div class="t2"></div></div>
+    <div id="bossCard"><div class="n glow"></div><div class="t"></div></div>
+    <div id="floaters"></div>
+    <div id="hint"></div>
+    <div id="rotate">Turn your phone sideways for a wider view</div>
+  </div>
+  <div id="flash"></div>
+  <div id="stick"><i></i></div>
+
+  <div id="menu" class="screen light show">
+    <div class="tag">A NEON WIREFRAME BRAWLER</div>
+    <h1 class="glow">WIREBOUND</h1>
+    <p>The Time Grid has shattered. Chase its three Shards through a legend-age garden, a steam-age city
+      and a neon future. Fight along the lane, step in and out of depth, and trade up your weapon in every era.</p>
+    <div class="row">
+      <button data-action="play">Play</button>
+    </div>
+    <div class="row" id="levelSelect"></div>
+    <div class="controls" id="controlsList">
+      <b>Move</b><span><kbd>WASD</kbd> / arrows (up and down move in depth)</span>
+      <b>Attack</b><span><kbd>J</kbd> or <kbd>Z</kbd>: tap for a 3-hit combo, in the air for an air spin</span>
+      <b>Heavy</b><span><kbd>K</kbd> or <kbd>X</kbd>: launches foes; big weapons do more</span>
+      <b>Jump</b><span><kbd>Space</kbd> or <kbd>C</kbd>: jump shockwaves</span>
+      <b>Dash</b><span><kbd>Shift</kbd> or <kbd>L</kbd>: dodge through attacks</span>
+      <b>Pause</b><span><kbd>P</kbd> / <kbd>Esc</kbd> · mute <kbd>M</kbd> · gamepad works too</span>
+    </div>
+  </div>
+
+  <div id="story" class="screen">
+    <h3 id="storyEra"></h3>
+    <h2 class="glow" id="storyName"></h2>
+    <div class="tag" id="storyYear"></div>
+    <p id="storyText"></p>
+    <p style="font-size:13px;opacity:0.7" id="storyTip"></p>
+    <button data-action="fight">Fight!</button>
+  </div>
+
+  <div id="paused" class="screen">
+    <h2 class="glow">Paused</h2>
+    <div class="row"><button data-action="resume">Resume</button><button class="alt" data-action="retry">Restart era</button></div>
+    <div class="row"><button class="small alt" data-action="glow" id="glowBtn">Glow: on</button><button class="small alt" data-action="mute" id="muteBtn">Sound: on</button><button class="small alt" data-action="menu">Quit to menu</button></div>
+  </div>
+
+  <div id="clear" class="screen">
+    <h3>ERA CLEARED</h3>
+    <h2 class="glow" id="clearName"></h2>
+    <div class="grade glow" id="clearGrade"></div>
+    <div class="results" id="clearResults"></div>
+    <button data-action="next" id="nextBtn">Next era</button>
+  </div>
+
+  <div id="over" class="screen">
+    <h2 class="glow" style="color:var(--red)">Timeline lost</h2>
+    <p id="overText"></p>
+    <div class="row"><button data-action="retry">Retry this era</button><button class="alt" data-action="menu">Menu</button></div>
+  </div>
+
+  <div id="won" class="screen">
+    <h3>THE TIME GRID IS WHOLE AGAIN</h3>
+    <h1 class="glow" style="font-size:clamp(36px,8vw,80px)">VICTORY</h1>
+    <p id="wonText"></p>
+    <button data-action="menu">Play again</button>
+  </div>
+
+  <div id="touch">
+    <div data-btn="BtnHeavy">HEAVY</div><div data-btn="BtnAttack">ATTACK</div>
+    <div data-btn="BtnDash">DASH</div><div data-btn="BtnJump">JUMP</div>
+  </div>
+  <button id="pauseBtn" class="small" data-action="pause">II</button>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
