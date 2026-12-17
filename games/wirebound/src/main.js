@@ -225,6 +225,7 @@ onEvent((type, d) => {
       burst(d.x, 1, d.z, w.color, 40, 8, 0.8); ringFx(d.x, d.z, 3, w.color);
       break;
     }
+    case 'healthFull': toast('HEALTH FULL', 'Hearts wait here until you need them', '#ff7aa2', 1.8); break;
     case 'weaponWorse': sfx.denied(); toast('You carry a better weapon', WEAPONS[d.id].name, '#aaaaaa', 1.4); break;
     case 'crateHit': sfx.crate(); burst(d.x, 0.6, d.z, '#ffd36e', 5, 4, 0.3); break;
     case 'crateBreak': burst(d.x, 0.6, d.z, '#ffd36e', 26, 7, 0.6); ringFx(d.x, d.z, 1.4, '#ffd36e', 0.3); break;
@@ -590,7 +591,9 @@ function drawPickup(p, t) {
   resetPose(rig);
   rig.root.position.set(p.x, p.y + 0.55 + Math.sin(t * 3 + p.t) * 0.1, p.z);
   rig.root.rotation.y = t * 2 + p.t;
-  dyn.rig(rig, 0, 1);
+  // Hearts are dimmed while health is full: they wait on the ground until they can heal.
+  const full = (p.kind === 'health' || p.kind === 'feast') && G.hero && G.hero.hp >= G.hero.maxHp;
+  dyn.rig(rig, 0, full ? 0.4 : 1);
   shadow(p.x, p.z, 0.3);
 }
 

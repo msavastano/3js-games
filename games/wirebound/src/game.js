@@ -938,7 +938,7 @@ function updatePickups(dt) {
       if (p.y <= 0) { p.y = 0; p.vy = 0; }
     }
     if (p.taken || h.state === 'dead') continue;
-    const near = Math.abs(p.x - h.x) < 0.95 && Math.abs(p.z - h.z) < 0.85 && h.y < 1.4 && p.vy <= 0.5;
+    const near = Math.abs(p.x - h.x) < 1.1 && Math.abs(p.z - h.z) < 1.0 && h.y < 1.4 && p.vy <= 0.5;
     if (!near) continue;
     if (p.kind === 'weapon') {
       const cur = WEAPONS[h.weapon], next = WEAPONS[p.weaponId];
@@ -949,7 +949,11 @@ function updatePickups(dt) {
       continue;
     }
     const P = CFG.pickups[p.kind];
-    if ((p.kind === 'health' || p.kind === 'feast') && h.hp >= h.maxHp) continue; // leave it for later
+    if ((p.kind === 'health' || p.kind === 'feast') && h.hp >= h.maxHp) { // leave it for later
+      if (p.warned === 0) emit('healthFull', { kind: p.kind });
+      p.warned = 3;
+      continue;
+    }
     p.taken = true;
     if (P.heal) h.hp = Math.min(h.maxHp, h.hp + P.heal);
     if (P.shield) h.shield = Math.min(CFG.hero.maxShield, h.shield + P.shield);

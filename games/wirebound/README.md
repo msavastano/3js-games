@@ -53,7 +53,7 @@ open. Walk over one to equip it; a weaker one than you carry is refused.
 
 Break crates and barrels, or find them dropped by foes:
 
-- **Heart** +25 HP, **Feast** +60 HP (not taken at full health)
+- **Heart** +25 HP, **Feast** +60 HP. At full health they stay on the ground, dimmed, until you need them
 - **Shield** absorbs 50 damage (blue bar under your health)
 - **Fury** ×1.6 damage for 12 seconds
 - **1UP** an extra try
