@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { Sim, panelYield, efficiency, heatEq } from './sim.js';
 import { createBuilderAI } from './ai.js';
+import { createCoach, LESSONS } from './coach.js';
 import { View } from './view.js';
 import { Input } from './input.js';
 import { Sfx } from './sfx.js';
@@ -31,6 +32,8 @@ const ui = {
   hint: $('#hint'), toolbar: $('#toolbar'), buyShield: $('#buy-shield'), mute: $('#mute'),
   tooltip: $('#tooltip'), toast: $('#toast'),
   overTitle: $('#over-title'), overText: $('#over-text'), overStats: $('#over-stats'),
+  overLessons: $('#over-lessons'), restartBtn: $('#restart-btn'),
+  coachTitle: $('#coach-title'), coachText: $('#coach-text'),
   screens: { menu: $('#menu'), paused: $('#paused'), over: $('#over') },
 };
 
@@ -39,7 +42,12 @@ const game = {
   state: 'menu', // 'menu' | 'playing' | 'paused' | 'over'
   sim: null,
   demo: null, // { sim, ai } running behind the menu
-  autoplay: null, // AI driving the human builder (test hook / attract mode)
+  autoplay: null, // AI driving the human builder (demo mode, test hook)
+  mode: 'play', // 'play' | 'demo' (the AI plays and the coach explains)
+  coach: null,
+  speed: 1,
+  endDelay: 0,
+  coachVersion: -1,
   best: storage.get('sunveil.best', { winTime: null, power: 0 }),
   peakPower: 0,
   rot: 0, // on-screen rotate buttons: -1, 0, 1
@@ -62,26 +70,83 @@ function makeDemo() {
 
 function setState(next) {
   game.state = next;
+  document.body.dataset.state = next;
   for (const [name, el] of Object.entries(ui.screens)) el.classList.toggle('show', name === next);
   if (next === 'playing') view.renderer.domElement.focus();
   if (next !== 'playing') hideTooltip();
 }
 
-function startGame() {
-  game.sim = new Sim({ seed: newSeed() });
+const DEMO_SEED = 1; // a typical game: ~3.5 minutes, a few flares get through, one panel burns
+
+function resetRun(sim) {
+  game.sim = sim;
   game.demo = null;
-  game.autoplay = null;
   game.peakPower = 0;
   game.rot = 0;
+  game.endDelay = 0;
+  game.coachVersion = -1;
   view.reset();
   hudCache.clear();
+}
+
+function startGame() {
+  resetRun(new Sim({ seed: newSeed() }));
+  game.mode = 'play';
+  game.autoplay = game.coach = null;
+  game.speed = 1;
+  document.body.classList.remove('demo');
+  ui.restartBtn.textContent = 'Play again';
   setState('playing');
+}
+
+/** Demo: the AI plays a whole game while the coach explains the orbit strategy. */
+function startDemo(seed = DEMO_SEED) {
+  resetRun(new Sim({ seed }));
+  game.mode = 'demo';
+  game.autoplay = createBuilderAI(game.sim, game.sim.player);
+  game.coach = createCoach(game.sim, game.sim.player);
+  setSpeed(2);
+  document.body.classList.add('demo');
+  ui.restartBtn.textContent = 'Play it yourself';
+  setState('playing');
+}
+
+function setSpeed(x) {
+  game.speed = x;
+  for (const b of document.querySelectorAll('#democtl .speed')) b.classList.toggle('on', Number(b.dataset.speed) === x);
+}
+
+function takeOver() {
+  if (game.mode !== 'demo') return;
+  game.mode = 'play';
+  game.autoplay = game.coach = null;
+  game.speed = 1;
+  document.body.classList.remove('demo');
+  ui.restartBtn.textContent = 'Play again';
+  toast('Your swarm now. Good luck!');
+}
+
+function exitToMenu() {
+  game.mode = 'play';
+  game.autoplay = game.coach = null;
+  document.body.classList.remove('demo');
+  setState('menu');
 }
 
 function endGame(result) {
   const sim = game.sim, me = sim.player, st = me.stats;
   const won = result.winner === me;
-  if (won) {
+  const demo = game.mode === 'demo';
+  ui.overLessons.innerHTML = demo ? LESSONS.map((l) => `<li>${escapeHtml(l)}</li>`).join('') : '';
+  if (demo) {
+    ui.overTitle.textContent = won ? 'Demo complete' : 'Demo over';
+    const orbits = sim.rings.filter((r) => r.panels.some((p) => p.owner === me)).length;
+    ui.overText.textContent = won
+      ? `The AI completed the sphere in ${fmtTime(result.t)}: ${st.built} panels launched onto ${orbits === 1 ? 'a single orbit' : `${orbits} orbits`}, `
+        + `${st.burned} lost to heat, and ${st.blocked} flare hits caught by the shield.`
+      : 'The AI ran out of power this time.';
+    sfx.win();
+  } else if (won) {
     game.best.winTime = game.best.winTime === null ? result.t : Math.min(game.best.winTime, result.t);
     ui.overTitle.textContent = 'Sphere complete!';
     ui.overText.textContent = `Your swarm turns 90% of the star's light into power. Kardashev Type II in ${fmtTime(result.t)}.`;
@@ -91,8 +156,10 @@ function endGame(result) {
     ui.overText.textContent = `Output fell below demand and the bank ran dry at ${fmtTime(result.t)}. Sphere power peaked at ${pct(game.peakPower)}.`;
     sfx.gameOver();
   }
-  game.best.power = Math.max(game.best.power ?? 0, game.peakPower);
-  storage.set('sunveil.best', game.best);
+  if (!demo) {
+    game.best.power = Math.max(game.best.power ?? 0, game.peakPower);
+    storage.set('sunveil.best', game.best);
+  }
   const rows = [
     ['Panels launched', st.built],
     ['Lost to heat', st.burned],
@@ -110,6 +177,10 @@ function endGame(result) {
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action === 'start' || action === 'restart') startGame();
+  else if (action === 'demo') startDemo();
+  else if (action === 'speed') setSpeed(Number(e.target.closest('[data-action]').dataset.speed));
+  else if (action === 'takeover') takeOver();
+  else if (action === 'exit') exitToMenu();
   else if (action === 'resume') setState('playing');
   else if (action === 'shield') buyShield();
   else if (action === 'mute') toggleMute();
@@ -188,7 +259,7 @@ function zoneLine(zone) {
 
 function updateHover() {
   const h = input.hover;
-  if (game.state !== 'playing' || !h.active || !h.mouse || input.dragging || !view.pick(h.x, h.y, _hit) || _hit.r > CFG.orbit.maxR + 1.2) { hideTooltip(); return; }
+  if (game.state !== 'playing' || game.mode === 'demo' || !h.active || !h.mouse || input.dragging || !view.pick(h.x, h.y, _hit) || _hit.r > CFG.orbit.maxR + 1.2) { hideTooltip(); return; }
   const sim = game.sim, me = sim.player;
   let html;
   if (_hit.r < CFG.orbit.minR - 0.15) {
@@ -295,7 +366,13 @@ function updateHud(dt) {
   ui.toolbar.classList.toggle('has-shield', me.shield.plates > 0);
 
   game.hintT -= dt;
-  if (game.hintT <= 0) { game.hintT = 0.25; setText(ui.hint, 'hint', pickHint(sim, me)); }
+  if (game.hintT <= 0) { game.hintT = 0.25; setText(ui.hint, 'hint', game.mode === 'demo' ? '' : pickHint(sim, me)); }
+  if (game.coach && game.coach.version !== game.coachVersion) {
+    game.coachVersion = game.coach.version;
+    const cap = game.coach.caption;
+    ui.coachTitle.textContent = cap?.title ?? '';
+    ui.coachText.textContent = cap?.text ?? '';
+  }
 }
 
 // ------------------------------------------------------------------ update + loop
@@ -316,18 +393,29 @@ function update(dt, t) {
     game.demo.sim.events.length = 0;
   } else if (game.state === 'playing') {
     const sim = game.sim;
-    controlHuman(dt);
-    game.autoplay?.update(dt);
-    sim.step(dt);
-    game.peakPower = Math.max(game.peakPower, sim.player.share);
-    playEvents(sim.events, sim.player);
-    view.handleEvents(sim.events, sim);
-    sim.events.length = 0;
+    if (game.mode === 'play') controlHuman(dt);
+    // demo speed-up runs the sim in small steps, so it plays out exactly as at 1x
+    let remaining = game.mode === 'demo' ? dt * game.speed : dt;
+    while (remaining > 1e-6 && !sim.result) {
+      const step = Math.min(0.05, remaining);
+      remaining -= step;
+      game.autoplay?.update(step);
+      sim.step(step);
+      game.peakPower = Math.max(game.peakPower, sim.player.share);
+      game.coach?.handleEvents(sim.events);
+      playEvents(sim.events, sim.player);
+      view.handleEvents(sim.events, sim);
+      sim.events.length = 0;
+    }
+    game.coach?.update(dt);
     if (sim.player.blackout > 0) {
       game.alarmT -= dt;
       if (game.alarmT <= 0) { game.alarmT = 1; sfx.alarm(); }
     }
-    if (sim.result) endGame(sim.result);
+    if (sim.result) {
+      game.endDelay += dt; // in the demo, leave the last caption up for a moment
+      if (game.mode !== 'demo' || game.endDelay > 3) endGame(sim.result);
+    }
   }
 
   const shown = game.state === 'menu' ? game.demo.sim : game.sim;
@@ -338,7 +426,9 @@ function update(dt, t) {
 
 const timer = new THREE.Timer();
 timer.connect(document);
+let manual = false, manualT = 0; // test hook: step frames by hand (video capture)
 view.renderer.setAnimationLoop((timestamp) => {
+  if (manual) return;
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 1 / 20);
   update(dt, timer.getElapsed());
@@ -364,9 +454,23 @@ window.__game = {
   get plates() { return game.sim?.player.shield.plates ?? 0; },
   get shieldAngle() { return game.sim?.player.shield.angle ?? 0; },
   get mood() { return game.sim?.star.mood ?? ''; },
+  get mode() { return game.mode; },
+  get speed() { return game.speed; },
+  get caption() { return game.coach?.caption ?? null; },
   get drawCalls() { return view.renderer.info.render.calls; },
   get triangles() { return view.renderer.info.render.triangles; },
   start: startGame,
+  demo: startDemo,
+  takeOver,
+  setSpeed,
+  /** Stop the real-time loop and advance frames by hand with frame(dt) (for recording video). */
+  manual(on = true) { manual = on; },
+  frame(dt = 1 / 30) {
+    manualT += dt;
+    update(dt, manualT);
+    input.endFrame();
+    view.render();
+  },
   place: (r, theta) => game.sim.placePanel(game.sim.player, r, theta),
   buyShield: () => game.sim.buyShield(game.sim.player),
   aim: (theta) => game.sim.aimShield(game.sim.player, theta),
@@ -379,6 +483,7 @@ window.__game = {
       game.autoplay?.update(0.05);
       sim.step(0.05);
       game.peakPower = Math.max(game.peakPower, sim.player.share);
+      game.coach?.handleEvents(sim.events);
       sim.events.length = 0;
     }
     if (sim.result) endGame(sim.result);

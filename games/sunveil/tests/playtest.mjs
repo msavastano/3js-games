@@ -3,7 +3,7 @@
 //   node games/sunveil/tests/playtest.mjs [--out DIR]
 // Plays through real clicks and keys, then uses the test hook to fast-forward, and saves
 // screenshots of: first panels, the placement tooltip, a flare warning, a grown swarm,
-// the blackout screen, the win screen and a phone layout. Fails on any page error.
+// the blackout screen, the win screen, the narrated demo and a phone layout. Fails on any page error.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, stat, mkdir, writeFile } from 'node:fs/promises';
@@ -141,6 +141,47 @@ const g = (page, expr, arg) => page.evaluate(expr, arg);
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- desktop: narrated demo
+{
+  const { ctx, page } = await openPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  await page.click('button[data-action="demo"]');
+  await page.waitForTimeout(300);
+  const d0 = await g(page, () => ({ s: __game.state, mode: __game.mode, speed: __game.speed, cap: __game.caption?.title }));
+  check('demo starts from the menu', d0.s === 'playing' && d0.mode === 'demo' && d0.speed === 2, JSON.stringify(d0));
+  check('coach caption shows', (await page.isVisible('#coach')) && (await page.textContent('#coach-title')).length > 0, d0.cap);
+  check('demo hides the player controls', !(await page.isVisible('#buy-shield')) && (await page.isVisible('#democtl')));
+  await page.waitForTimeout(2500);
+  const d1 = await g(page, () => ({ t: __game.time, panels: __game.panels }));
+  check('the AI plays at 2x', d1.panels > 0 && d1.t > 3, JSON.stringify(d1));
+  await page.click('#democtl button[data-speed="4"]');
+  check('speed buttons work', (await g(page, () => __game.speed)) === 4);
+  await g(page, () => __game.fastForward(60));
+  await page.waitForTimeout(6500); // let the queued captions catch up
+  await shot(page, '10-demo-coach');
+  const cap = await page.textContent('#coach-title');
+  check('captions move on', cap !== d0.cap, cap);
+  await page.click('#democtl button[data-action="takeover"]');
+  await page.waitForTimeout(200);
+  const tk = await g(page, () => ({ mode: __game.mode, s: __game.state, panels: __game.panels }));
+  check('take over hands the swarm to the player', tk.mode === 'play' && tk.s === 'playing' && tk.panels > 10 && (await page.isVisible('#buy-shield')), JSON.stringify(tk));
+
+  await g(page, () => { __game.demo(); __game.fastForward(700); });
+  await page.waitForTimeout(3500); // the win caption stays up for a moment
+  const end = await g(page, () => ({ s: __game.state, mode: __game.mode }));
+  const lessons = await page.$$eval('#over-lessons li', (li) => li.length);
+  check('demo ends on a lessons screen', end.s === 'over' && (await page.textContent('#over-title')).includes('Demo') && lessons >= 5 && (await page.isVisible('#watch-again')), JSON.stringify({ ...end, lessons }));
+  await shot(page, '11-demo-end');
+  await page.click('#restart-btn');
+  await page.waitForTimeout(200);
+  const pl = await g(page, () => ({ s: __game.state, mode: __game.mode, panels: __game.panels }));
+  check('"Play it yourself" starts a fresh game', pl.s === 'playing' && pl.mode === 'play' && pl.panels === 0, JSON.stringify(pl));
+  await g(page, () => __game.demo());
+  await page.click('#democtl button[data-action="exit"]');
+  await page.waitForTimeout(200);
+  check('exit demo returns to the menu', (await g(page, () => __game.state)) === 'menu');
+  await ctx.close();
+}
+
 // ---------------------------------------------------------------- phone: taps
 {
   const { ctx, page } = await openPage({ ...devices['iPhone 13'] });
@@ -164,6 +205,10 @@ const g = (page, expr, arg) => page.evaluate(expr, arg);
   await g(page, () => { __game.autoplay(true); __game.fastForward(150); });
   await page.waitForTimeout(400);
   await shot(page, '09-phone-playing');
+  await g(page, () => __game.demo());
+  await page.waitForTimeout(1500);
+  check('phone demo shows coach and controls', (await page.isVisible('#coach')) && (await page.isVisible('#democtl')));
+  await shot(page, '12-phone-demo');
   await ctx.close();
 }
 
