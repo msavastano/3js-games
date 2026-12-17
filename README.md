@@ -1,0 +1,28 @@
+# 3js-games
+
+Browser 3D games built with [three.js](https://threejs.org).
+
+## Claude skill: `threejs-game`
+
+`.claude/skills/threejs-game/` teaches Claude how to build three.js games well. Claude Code
+picks it up automatically in this repo when you ask for a game, a new mechanic, or a fix.
+
+| Path | What it is |
+|---|---|
+| `SKILL.md` | The workflow and the rules: setup, game loop, input, states, look, verification |
+| `templates/starter/` | A complete small game (Orb Dash) to copy as the starting point for a new game |
+| `scripts/smoke-test.mjs` | Headless check: loads a game, plays it, screenshots it, fails on errors or a blank screen |
+| `references/` | Deeper notes: architecture, gameplay recipes (incl. Rapier physics), rendering, version pitfalls |
+
+Try the starter locally:
+
+```bash
+npx serve .claude/skills/threejs-game/templates/starter
+# or: python3 -m http.server -d .claude/skills/threejs-game/templates/starter
+```
+
+Smoke-test any game folder (needs Playwright: `npm i -D playwright && npx playwright install chromium`):
+
+```bash
+node .claude/skills/threejs-game/scripts/smoke-test.mjs path/to/game --monkey 30
+```
