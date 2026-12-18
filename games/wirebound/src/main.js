@@ -159,7 +159,8 @@ function updateHud(dt) {
   goT -= dt; ui.go.classList.toggle('show', goT > 0 && app.state === 'playing');
   const h = G.hero;
   const playing = app.state !== 'menu' && !!h;
-  ui.heroPanel.style.display = playing ? 'block' : 'none';
+  if ((ui.heroPanel.style.display === 'flex') !== playing) portraitRect = null;
+  ui.heroPanel.style.display = playing ? 'flex' : 'none';
   ui.scorePanel.style.display = playing ? 'block' : 'none';
   if (!h) return;
   const w = WEAPONS[h.weapon];
@@ -346,7 +347,7 @@ function showOver() {
 function showWon() {
   app.best = Math.max(app.best, G.score);
   storage.set('wirebound.best', app.best);
-  $('#wonText').textContent = `All three Time Shards recovered. Final score ${G.score.toLocaleString('en-US')} · best ${app.best.toLocaleString('en-US')}.`;
+  $('#wonText').textContent = `All six Time Shards recovered. Final score ${G.score.toLocaleString('en-US')} · best ${app.best.toLocaleString('en-US')}.`;
   sfx.fanfare();
   setState('won');
 }
@@ -360,7 +361,7 @@ function renderLevelSelect() {
     b.dataset.action = 'level';
     b.dataset.level = i;
     b.textContent = `${i + 1}. ${L.name}`;
-    b.disabled = i > app.unlocked;
+    b.disabled = false; // every era is open; Play continues from the furthest one reached
     el.appendChild(b);
   });
 }
@@ -467,6 +468,94 @@ function blinkFlash(e, t) {
   return 0;
 }
 
+// Scarf cloth: each tail is a chain of points pinned at the back of the neck. Gravity pulls it
+// down, the air the hero runs through pushes it back, and a little flutter keeps it alive.
+const SCARF_N = 9, SCARF_LEN = 0.075;
+const scarf = { tails: [[], []], prev: [[], []], ready: false };
+function updateScarf(h, neck, dt, t) {
+  const ax = neck.x - h.facing * 0.07, ay = neck.y - 0.02, az = neck.z - 0.03;
+  if (!scarf.ready || Math.hypot(scarf.tails[0][0][0] - ax, scarf.tails[0][0][1] - ay) > 2) {
+    for (let k = 0; k < 2; k++) {
+      scarf.tails[k] = []; scarf.prev[k] = [];
+      for (let i = 0; i < SCARF_N; i++) { const q = [ax - h.facing * i * SCARF_LEN, ay - i * 0.02, az + k * 0.05]; scarf.tails[k].push(q); scarf.prev[k].push([...q]); }
+    }
+    scarf.ready = true;
+  }
+  if (dt <= 0) return;
+  const step = Math.min(dt, 1 / 30);
+  const wind = -(h.vx ?? 0) * 0.9, windZ = -(h.vz ?? 0) * 0.5;
+  for (let k = 0; k < 2; k++) {
+    const ch = scarf.tails[k], pv = scarf.prev[k];
+    for (let i = 1; i < SCARF_N; i++) {
+      const q = ch[i], o = pv[i];
+      const flutter = Math.sin(t * 11 + i * 0.8 + k * 2) * (1.5 + Math.abs(wind) * 0.4);
+      const vx = (q[0] - o[0]) * 0.94, vy = (q[1] - o[1]) * 0.94, vz = (q[2] - o[2]) * 0.94;
+      o[0] = q[0]; o[1] = q[1]; o[2] = q[2];
+      q[0] += vx + (wind - h.facing * 0.8) * step * step * 6;
+      q[1] += vy + (-9 + flutter) * step * step;
+      q[2] += vz + (windZ + Math.cos(t * 7 + i + k) * 0.6) * step * step;
+      if (q[1] < 0.03) q[1] = 0.03;
+    }
+    ch[0][0] = ax; ch[0][1] = ay - k * 0.03; ch[0][2] = az + k * 0.05;
+    for (let it = 0; it < 4; it++) {
+      for (let i = 1; i < SCARF_N; i++) {
+        const a = ch[i - 1], b = ch[i];
+        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        const len = Math.hypot(dx, dy, dz) || 1e-6;
+        const f = (len - SCARF_LEN) / len;
+        if (i === 1) { b[0] -= dx * f; b[1] -= dy * f; b[2] -= dz * f; }
+        else { a[0] += dx * f * 0.5; a[1] += dy * f * 0.5; a[2] += dz * f * 0.5; b[0] -= dx * f * 0.5; b[1] -= dy * f * 0.5; b[2] -= dz * f * 0.5; }
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Kai's portrait in the HUD
+// A second, close-up render of the same hero model into the box next to the health bar. The
+// face mirrors what the hero is doing (shouting on swings, wincing when hit, blinking).
+const pScene = new THREE.Scene();
+const pDyn = new DynBatch(pScene, { maxSegs: 5000, maxTris: 7000, fat: true, linewidth: 1.5 });
+const pCam = new THREE.PerspectiveCamera(22, 1, 0.05, 20);
+const pRig = instantiate(model('hero'));
+const pEnt = { x: 0, y: 0, z: 0, facing: 1, scale: 1, anim: 'idle', animP: 0, seed: 1.7, vx: 0, vy: 0, hitFrac: 0.4 };
+const portraitEl = document.getElementById('portrait');
+let portraitRect = null;
+function renderPortrait(t) {
+  const h = G.hero;
+  if (!h || !(app.state === 'playing' || app.state === 'paused') || !portraitEl.offsetWidth) return;
+  if (!portraitRect) portraitRect = portraitEl.getBoundingClientRect();
+  const r = portraitRect;
+  pDyn.setResolution(r.width, r.height);
+  pEnt.anim = h.anim; pEnt.animP = h.animP; pEnt.hitFrac = h.hitFrac; pEnt.vx = h.vx * 0.5; pEnt.vy = 0;
+  pEnt.runPhase = h.runPhase; pEnt.moveAmt = h.moveAmt; pEnt.atkPose = h.atkPose;
+  poseHumanoid(pRig, pEnt, t);
+  // keep the bust calm and facing the viewer; only the face, head and hair act
+  const b = pRig.b;
+  b.flip.position.set(0, 0, 0); b.flip.scale.set(1, 1, 1);
+  b.root.rotation.set(0, 0.36, 0);
+  b.hips.rotation.set(0, 0, 0); b.hips.position.y = pRig.tpl.bones[pRig.tpl.index.get('hips')].pos[1];
+  b.spine.rotation.set(0.04, 0, 0);
+  b.head.rotation.x *= 0.4; b.head.rotation.y = b.head.rotation.y * 0.4 - 0.12; b.head.rotation.z *= 0.5;
+  b.armR.rotation.set(0.05, 0, -0.12); b.armL.rotation.set(0.05, 0, 0.12);
+  const hurt = h.state === 'hurt' || h.state === 'air' || h.state === 'down' || h.flash > 0;
+  portraitEl.classList.toggle('hurt', hurt);
+  pDyn.begin();
+  pDyn.rig(pRig, h.flash > 0 ? 0.35 : 0, 1, null);
+  pDyn.end();
+  const hy = pRig.tpl.meta.headY;
+  pCam.position.set(0.0, hy + 0.04, 2.2);
+  pCam.lookAt(0.0, hy - 0.02, 0);
+  const y = window.innerHeight - r.bottom;
+  renderer.setScissorTest(true);
+  renderer.setScissor(r.left + 2, y + 2, r.width - 4, r.height - 4);
+  renderer.setViewport(r.left + 2, y + 2, r.width - 4, r.height - 4);
+  renderer.setClearColor(0x070512, 1);
+  renderer.clear(true, true, false);
+  renderer.render(pScene, pCam);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+}
+
 function drawHero(t, realDt) {
   const h = G.hero;
   if (!h) return;
@@ -498,18 +587,24 @@ function drawHero(t, realDt) {
     dyn.seg(a[3], a[4], a[5], b[3], b[4], b[5], wc[0] * k * 0.6, wc[1] * k * 0.6, wc[2] * k * 0.6);
     if (i % 2 === 0) dyn.seg(a[0], a[1], a[2], a[3], a[4], a[5], wc[0] * k * 0.5, wc[1] * k * 0.5, wc[2] * k * 0.5);
   }
-  // anime scarf streaming behind
+  // anime scarf: two cloth tails simulated as verlet chains, drawn as ribbons
   heroRig.b.head.getWorldPosition(_v);
-  const speed = Math.min(1, Math.abs(h.vx) / 6 + (h.state === 'dash' ? 1 : 0));
-  for (const strand of [0, 1]) {
-    let px = _v.x - h.facing * 0.06, py = _v.y + 0.02 - strand * 0.04, pz = _v.z - 0.05 + strand * 0.06;
-    for (let i = 1; i <= 6; i++) {
-      const wave = Math.sin(t * 13 + i * 0.9 + strand * 1.7) * (0.04 + speed * 0.05) * i * 0.5;
-      const nx = px - h.facing * (0.11 + speed * 0.07), ny = py - 0.045 * (1 - speed) + wave, nz = pz + Math.cos(t * 7 + i) * 0.01;
-      const k = 1 - i * 0.08;
-      dyn.seg(px, py, pz, nx, ny, nz, C.scarf[0] * k * dim, C.scarf[1] * k * dim, C.scarf[2] * k * dim);
-      px = nx; py = ny; pz = nz;
+  updateScarf(h, _v, realDt, t);
+  for (let tail = 0; tail < 2; tail++) {
+    const ch = scarf.tails[tail];
+    for (let i = 0; i < ch.length - 1; i++) {
+      const a = ch[i], b = ch[i + 1];
+      const w = 0.055 * (1 - i / ch.length) + 0.012;
+      const k = (1 - i * 0.07) * dim;
+      const cr = C.scarf[0] * k, cg = C.scarf[1] * k, cb = C.scarf[2] * k;
+      dyn.seg(a[0], a[1] + w, a[2], b[0], b[1] + w * 0.85, b[2], cr, cg, cb);
+      dyn.seg(a[0], a[1] - w, a[2], b[0], b[1] - w * 0.85, b[2], cr, cg, cb);
+      if (i % 2 === 1) dyn.seg(a[0], a[1] + w, a[2], a[0], a[1] - w, a[2], cr * 0.6, cg * 0.6, cb * 0.6);
+      dyn.tri(a[0], a[1] + w, a[2], b[0], b[1] + w * 0.85, b[2], b[0], b[1] - w * 0.85, b[2], cr * 0.18, cg * 0.18, cb * 0.18);
+      dyn.tri(a[0], a[1] + w, a[2], b[0], b[1] - w * 0.85, b[2], a[0], a[1] - w, a[2], cr * 0.18, cg * 0.18, cb * 0.18);
     }
+    const e = ch[ch.length - 1];
+    dyn.seg(e[0], e[1] + 0.02, e[2], e[0], e[1] - 0.02, e[2], C.scarf[0] * dim, C.scarf[1] * dim, C.scarf[2] * dim);
   }
   // shield bubble
   if (h.shield > 0) {
@@ -560,14 +655,18 @@ function drawEnemy(e, t) {
 }
 
 const projRot = { arrow: 0, rivet: 0, bolt: 0, plasma: 0, rune: 0, photon: 0 };
+const WAVES = new Set(['rune', 'photon', 'petal', 'nova']); // the hero's heavy-attack crescents
 function drawProjectile(p, t) {
   const rig = p._rig ?? (p._rig = instantiate(model(p.kind)));
   resetPose(rig);
   rig.root.position.set(p.x, p.y, p.z);
   rig.root.rotation.y = p.facing > 0 ? PI / 2 : -PI / 2;
-  if (p.kind === 'plasma') rig.root.rotation.x = t * 8;
-  if (p.kind === 'rune' || p.kind === 'photon') rig.root.scale.setScalar(1 + (0.8 - p.life) * 0.6);
-  dyn.rig(rig, 0, p.kind === 'rune' || p.kind === 'photon' ? Math.min(1, p.life * 3) : 1);
+  if (p.kind === 'plasma' || p.kind === 'spore') rig.root.rotation.x = t * 8;
+  if (p.kind === 'disc') rig.root.rotation.y += t * 14;
+  if (p.kind === 'ray') rig.root.scale.setScalar(1 + Math.sin(t * 30) * 0.12);
+  const wave = WAVES.has(p.kind);
+  if (wave) rig.root.scale.setScalar(1 + (0.8 - p.life) * 0.6);
+  dyn.rig(rig, 0, wave ? Math.min(1, p.life * 3) : 1);
 }
 
 function drawPickup(p, t) {
@@ -772,6 +871,7 @@ function onResize() {
   composer.setSize(w, h);
   bloom.resolution.set(w, h);
   dyn.setResolution(w, h);
+  portraitRect = null;
 }
 window.addEventListener('resize', onResize);
 onResize();
@@ -786,6 +886,7 @@ renderer.setAnimationLoop((timestamp) => {
   draw(t, app.state === 'paused' ? 0 : realDt);
   renderer.info.reset(); // autoReset is off so the counts cover every pass of the frame, not just the last
   if (glowOn) composer.render(); else renderer.render(scene, camera);
+  renderPortrait(t);
   input.endFrame();
 });
 
@@ -798,6 +899,7 @@ window.__game = {
   get state() { return app.state; },
   get phase() { return G.phase; },
   get level() { return G.levelIndex; },
+  get levelCount() { return LEVELS.length; },
   get hp() { return G.hero?.hp; },
   get lives() { return G.hero?.lives; },
   get score() { return G.score; },

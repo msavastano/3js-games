@@ -75,7 +75,7 @@ async function tap(page, key, times = 1, gap = 90) { for (let i = 0; i < times; 
   await page.waitForTimeout(150);
   // fight: attack toward the nearest enemy for a few seconds
   let hits = 0;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 40 && hits < 3; i++) {
     const s = await g(page, () => {
       const G = __game.G, h = G.hero;
       const e = G.enemies.filter((e) => e.state !== 'dead' && e.entered).sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
@@ -87,7 +87,7 @@ async function tap(page, key, times = 1, gap = 90) { for (let i = 0; i < times; 
       else { if ((s.dx > 0) !== ((await g(page, () => __game.G.hero.facing)) > 0)) await tap(page, s.dx > 0 ? 'KeyD' : 'KeyA', 1, 30); await tap(page, 'KeyJ', 3, 110); }
     } else await hold(page, 'KeyD', 300);
     hits = await g(page, () => __game.G.maxCombo);
-    if (i === 12) await shot(page, '03-first-fight');
+    if (i === 8) await shot(page, '03-first-fight');
   }
   check('attacks land', hits >= 2, `best combo ${hits}`);
   await tap(page, 'KeyK');
@@ -137,15 +137,16 @@ async function tap(page, key, times = 1, gap = 90) { for (let i = 0; i < times; 
   await g(page, () => __game.debug.bot(true));
   await page.waitForTimeout(1000);
 
-  // era 2 and 3: a fight and the boss each
-  for (const [lvl, boss] of [[1, 'brassColossus'], [2, 'omega']]) {
-    if (lvl === 2) await g(page, () => __game.start(2));
+  // eras 2-6: a fight and the boss each
+  const names = { 1: ['10', '11'], 2: ['12', '13'], 3: ['20', '21'], 4: ['22', '23'], 5: ['24', '25'] };
+  for (const [lvl, boss] of [[1, 'brassColossus'], [2, 'omega'], [3, 'mycelia'], [4, 'ironMayor'], [5, 'vharos']]) {
+    if (lvl >= 2) await g(page, (l) => __game.start(l), lvl);
     await g(page, () => { __game.debug.bot(true); __game.debug.simulate(200, { stopOn: (G) => G.zoneIdx >= 2 && G.lock && G.enemies.filter((e) => e.state !== 'dead' && e.entered).length >= 3 }); });
     await page.waitForTimeout(2000);
-    await shot(page, `${lvl === 1 ? '10' : '12'}-era${lvl + 1}-fight`);
+    await shot(page, `${names[lvl][0]}-era${lvl + 1}-fight`);
     await g(page, () => __game.debug.simulate(500, { stopOn: (G) => G.boss && G.boss.state !== 'intro' && G.phase === 'play' && (G.boss.state === 'beam' || G.boss.state === 'volley' || G.boss.state === 'comboWind') }));
     await page.waitForTimeout(700);
-    await shot(page, `${lvl === 1 ? '11' : '13'}-era${lvl + 1}-boss`);
+    await shot(page, `${names[lvl][1]}-era${lvl + 1}-boss`);
     check(`era ${lvl + 1} boss fight`, (await g(page, () => __game.G.boss?.type)) === boss);
   }
   await g(page, () => __game.debug.bot(false));
@@ -158,7 +159,7 @@ async function tap(page, key, times = 1, gap = 90) { for (let i = 0; i < times; 
   await page.click('#over button[data-action="retry"]');
   await page.waitForTimeout(300);
   const st = await g(page, () => ({ s: __game.state, l: __game.level, lives: __game.lives, hp: __game.hp, w: __game.weapon }));
-  check('retry restarts the era with the starting weapon', st.s === 'story' && st.l === 2 && st.lives === 3 && st.hp === 100 && st.w === 'shockBaton', JSON.stringify(st));
+  check('retry restarts the era with the starting weapon', st.s === 'story' && st.l === 5 && st.lives === 3 && st.hp === 100 && st.w === 'pulseBaton', JSON.stringify(st));
   const perf = await g(page, () => ({ calls: __game.drawCalls, tris: __game.triangles, segs: __game.segs, scene: __game.sceneSegs }));
   check('draw calls in budget', perf.calls < 60, JSON.stringify(perf));
   await ctx.close();
@@ -173,6 +174,8 @@ for (const [name, dev] of [['15-phone-landscape', devices['iPhone 13 landscape']
   await page.waitForTimeout(400);
   check(`${name}: touch buttons visible`, await page.isVisible('#touch'));
   await g(page, () => __game.debug.simulate(40, { stopOn: (G) => G.lock && G.enemies.filter((e) => e.entered).length >= 2 }));
+  await g(page, () => { __game.G.hero.invuln = 3; }); // a stray hit would turn the attack into a flinch
+  await page.waitForFunction(() => ['idle', 'run'].includes(__game.G.hero.state), null, { timeout: 3000 }).catch(() => {});
   const before = await g(page, () => __game.G.hero.state);
   await page.tap('[data-btn=BtnAttack]');
   await page.waitForTimeout(60);
