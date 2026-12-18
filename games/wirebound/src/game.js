@@ -36,7 +36,7 @@ export const G = {
 
 function makeHero(weapon, lives, x = 4) {
   return {
-    kind: 'hero', id: 0, x, y: 0, z: -0.8, vx: 0, vy: 0, vz: 0, facing: 1, scale: 1, radius: CFG.hero.radius, h: 1.8,
+    kind: 'hero', id: 0, x, y: 0, z: (CFG.band.zMin + CFG.band.zMax) / 2, vx: 0, vy: 0, vz: 0, facing: 1, scale: 1, radius: CFG.hero.radius, h: 1.8,
     hp: CFG.hero.hp, maxHp: CFG.hero.hp, shield: 0, lives, weapon,
     state: 'idle', t: 0, atk: null, comboStep: 0, chainT: 0, queued: null, invuln: 1.0, furyT: 0, dashCd: 0,
     airAtkUsed: false, dashDir: 1, dashDz: 0,
@@ -299,7 +299,7 @@ function heavySpecial(h, w, dmg) {
     emit('slam', { x: cx, z: cz, r: R, color: w.color });
   } else if (w.heavy === 'wave') {
     G.projectiles.push({
-      owner: 'hero', kind: h.weapon === 'photonBlade' ? 'photon' : 'rune', x: h.x + h.facing * 0.9, y: 1.05, z: h.z,
+      owner: 'hero', kind: w.wave ?? 'rune', x: h.x + h.facing * 0.9, y: 1.05, z: h.z,
       vx: h.facing * 15, vz: 0, vy: 0, dmg: dmg * 0.55, life: 0.8, hitSet: new Set(), facing: h.facing, radius: 0.9,
     });
     emit('shoot', { kind: 'wave', x: h.x, z: h.z });
@@ -351,8 +351,8 @@ function spawnEnemy(type, side) {
     side, strafeZ: rr(CFG.band.zMin, CFG.band.zMax), strafeT: 0, flash: 0, hpShow: 0, hitDone: false, invuln: 0,
     targetX: side < 0 ? lock.l + rr(1.2, 3.2) : lock.r - rr(1.2, 3.2),
     anim: 'run', animP: 0, runPhase: rand() * 6, moveAmt: 1, seed: rand() * 6, hitFrac: 0.6,
-    style: type === 'goblin' ? 'hunch' : def.proj?.kind === 'arrow' ? 'bow' : def.kind === 'ranged' ? 'gun' : null,
-    atkPose: type === 'clockSoldier' || type === 'steamBrute' || type === 'riotMech' ? 'thrust' : 'slashDown',
+    style: def.style ?? (def.kind === 'ranged' ? 'gun' : null),
+    atkPose: def.atkPose ?? 'slashDown',
     burstLeft: 0,
   };
   if (flyer) e.radius = 0.55;
@@ -674,7 +674,7 @@ function spawnBoss(id) {
   const def = BOSSES[id];
   const lock = G.lock;
   const b = {
-    kind: 'enemy', isBoss: true, type: id, def, id: G.nextId++, x: lock.r - 3, y: 9, z: -1.0, vx: 0, vy: 0, vz: 0,
+    kind: 'enemy', isBoss: true, type: id, def, id: G.nextId++, x: lock.r - 3, y: 9, z: (CFG.band.zMin + CFG.band.zMax) / 2, vx: 0, vy: 0, vz: 0,
     facing: -1, scale: def.h / 1.9, radius: 1.05, h: def.h, hp: def.hp, maxHp: def.hp, state: 'intro', t: 0, cd: 1.2,
     entered: true, token: false, flash: 0, hpShow: 0, invuln: 0, poiseDmg: 0, phase2: false,
     move: null, combo: 0, lastMove: null, summonCd: 6, targets: null, beamZ: 0,
@@ -814,7 +814,7 @@ function updateBoss(b, dt) {
       if (!b.hitDone) {
         b.hitDone = true;
         const lanes = [clamp(h.z, CFG.band.zMin + 0.2, CFG.band.zMax - 0.2)];
-        if (b.phase2) lanes.push(clamp(lanes[0] + (lanes[0] > -1 ? -2.2 : 2.2), CFG.band.zMin + 0.2, CFG.band.zMax - 0.2));
+        if (b.phase2) lanes.push(clamp(lanes[0] + (lanes[0] > (CFG.band.zMin + CFG.band.zMax) / 2 ? -2.6 : 2.6), CFG.band.zMin + 0.2, CFG.band.zMax - 0.2));
         for (const z of lanes) G.hazards.push({ kind: 'beam', z, x0: G.lock.l, x1: G.lock.r, warn: 1.05 * speedUp, fire: 0.5, t: 0, dmg: def.dmg, hit: false, color: def.color, y: 1.2 });
         emit('beamCharge', { boss: b.type });
       }
@@ -826,7 +826,7 @@ function updateBoss(b, dt) {
       const shots = b.phase2 ? 7 : 5;
       if (b.t >= 0.65 * speedUp && !b.hitDone) {
         b.hitDone = true;
-        const kind = b.type === 'brassColossus' ? 'rivet' : b.type === 'omega' ? 'plasma' : 'arrow';
+        const kind = def.volley ?? 'arrow';
         for (let i = 0; i < shots; i++) {
           const z = clamp(b.z + (i - (shots - 1) / 2) * 0.95, CFG.band.zMin, CFG.band.zMax);
           G.projectiles.push({ owner: 'enemy', kind, x: b.x + b.facing * 1.4, y: 1.2, z, vx: b.facing * (8 + (i % 2) * 1.2), vz: 0, vy: 0,

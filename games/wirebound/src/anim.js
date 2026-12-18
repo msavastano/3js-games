@@ -10,7 +10,11 @@ const PI = Math.PI;
 export const TURN = 0.4; // how far every character turns toward the camera (3/4 view)
 
 const KEYS = ['lean', 'twist', 'side', 'bob', 'crouch', 'yaw', 'flipX', 'lie', 'headX', 'headY',
-  'aR', 'aRo', 'fR', 'hR', 'aL', 'aLo', 'fL', 'lR', 'kR', 'lL', 'kL'];
+  'aR', 'aRo', 'fR', 'hR', 'aL', 'aLo', 'fL', 'lR', 'kR', 'lL', 'kL',
+  // pelvis yaw/roll, head tilt, toe roll, and the face (mouth open, brows -1 angry..1 worried, squint)
+  'hipYaw', 'hipRoll', 'headZ', 'toeR', 'toeL', 'mouth', 'brow', 'squint'];
+const NK = KEYS.length;
+const WRAP = new Set(['yaw', 'flipX']);
 const P = {}, A = {}, B = {};
 for (const k of KEYS) { P[k] = 0; A[k] = 0; B[k] = 0; }
 
@@ -63,6 +67,7 @@ function load(dst, src, base = IDLE) {
 }
 function mix(t) { for (const k of KEYS) P[k] = A[k] + (B[k] - A[k]) * t; }
 const easeOut = (t) => 1 - (1 - t) ** 3;
+const easeOutBack = (t) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2; };
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
@@ -71,12 +76,16 @@ function attackPose(name, p, hit) {
   const def = ATTACKS[name] ?? ATTACKS.slashDown;
   const swingStart = hit * 0.72, swingEnd = hit + (1 - hit) * 0.18;
   if (p < swingStart) { load(A, IDLE); load(B, def.W); mix(easeOut(clamp01(p / swingStart))); }
-  else if (p < swingEnd) { load(A, def.W); load(B, def.K); mix(easeOut((p - swingStart) / (swingEnd - swingStart))); }
+  else if (p < swingEnd) { load(A, def.W); load(B, def.K); mix(easeOutBack((p - swingStart) / (swingEnd - swingStart))); }
   else {
     load(A, def.K); load(B, IDLE);
     mix(smooth(clamp01((p - swingEnd) / (1 - swingEnd))) * 0.7);
     P.yaw = def.K.yaw ?? 0; P.flipX = def.K.flipX ?? 0; // full turns finish where they started
   }
+  // the hips lead the shoulders into the swing; the face shouts through it
+  P.hipYaw = P.twist * 0.45;
+  P.brow = -1; P.squint = 0.25;
+  P.mouth = p > swingStart && p < swingEnd + 0.15 ? 0.7 : 0.15;
 }
 
 function runPose(phase, speed01, armed) {
@@ -89,8 +98,15 @@ function runPose(phase, speed01, armed) {
   P.lR = -s * 0.8 * k; P.lL = s * 0.8 * k;
   P.kR = 0.2 + Math.max(0, Math.sin(phase - 1.0)) * 1.0 * k;
   P.kL = 0.2 + Math.max(0, Math.sin(phase + PI - 1.0)) * 1.0 * k;
-  P.aL = -s * 0.7 * k; P.fL = -0.7;
-  if (armed) { P.aR = -0.4 + s * 0.3 * k; P.fR = -0.9; P.hR = 0.35; } else { P.aR = s * 0.7 * k; P.fR = -0.7; }
+  P.aL = -s * 0.7 * k; P.fL = -0.55 - Math.max(0, s) * 0.6 * k;
+  if (armed) { P.aR = -0.4 + s * 0.3 * k; P.fR = -0.9; P.hR = 0.35; } else { P.aR = s * 0.7 * k; P.fR = -0.55 - Math.max(0, -s) * 0.6 * k; }
+  // pelvis turns with the forward leg while the chest turns against it; the pelvis drops on the
+  // swing side; the back foot pushes off with its toes; the head stays level
+  P.hipYaw = -s * 0.16 * k; P.twist = s * 0.26 * k;
+  P.hipRoll = c * 0.07 * k; P.side = -c * 0.04 * k;
+  P.toeR = Math.max(0, -s) * 0.7 * k; P.toeL = Math.max(0, s) * 0.7 * k;
+  P.headX = -P.lean * 0.55; P.headY = -P.twist * 0.6;
+  P.brow = -0.35;
 }
 
 /**
@@ -99,12 +115,14 @@ function runPose(phase, speed01, armed) {
  */
 export function poseHumanoid(rig, e, time) {
   resetPose(rig);
+  const dt = e._pt === undefined ? 0 : Math.min(0.1, Math.max(0, time - e._pt));
+  e._pt = time;
   const name = e.anim;
   const p = e.animP ?? 0;
   if (ATTACKS[name]) attackPose(name, p, e.hitFrac ?? 0.4);
   else switch (name) {
     case 'run': runPose(e.runPhase ?? 0, e.moveAmt ?? 1, true); break;
-    case 'jump': load(P, e.vy > 0 ? POSES.jumpUp : POSES.jumpDown); break;
+    case 'jump': { load(A, POSES.jumpDown); load(B, POSES.jumpUp); mix(smooth(clamp01((e.vy + 5) / 10))); P.mouth = 0.2; break; }
     case 'windup': {
       // hold the attack's wind-up pose, trembling
       const def = ATTACKS[e.atkPose ?? 'slashDown'];
@@ -118,12 +136,13 @@ export function poseHumanoid(rig, e, time) {
       break;
     }
     case 'shoot': load(P, e.style === 'bow' ? POSES.aimBow : POSES.aimGun); if (e.style === 'bow') { P.fR = -0.6; P.aR = -1.2; } else P.lean -= 0.15 * (1 - p); break;
-    case 'hurt': { load(A, IDLE); load(B, POSES.hurt); mix(Math.sin(clamp01(p) * PI) * 0.6 + 0.4 * (1 - p)); break; }
-    case 'stagger': { load(P, POSES.hurt); P.crouch = 0.2; P.headX = 0.5; P.lean = 0.3 + Math.sin(time * 9) * 0.08; break; }
+    case 'hurt': { load(A, IDLE); load(B, POSES.hurt); mix(Math.sin(clamp01(p) * PI) * 0.6 + 0.4 * (1 - p)); P.brow = 1; P.squint = 0.85; P.mouth = 0.8; break; }
+    case 'stagger': { load(P, POSES.hurt); P.crouch = 0.2; P.headX = 0.5; P.lean = 0.3 + Math.sin(time * 9) * 0.08; P.brow = 1; P.squint = 0.7; P.mouth = 0.5; break; }
     case 'air': {
       load(P, POSES.hurt);
       P.flipX = -1.4 * clamp01(p * 1.4);
       P.aR = -2.4; P.aL = -2.2; P.lR = -0.6; P.kR = 0.8;
+      P.brow = 1; P.squint = 0.9; P.mouth = 1;
       break;
     }
     case 'down': case 'dead': load(P, POSES.hurt); P.lie = 1; P.flipX = -1.5; P.aR = -2.6; P.aL = -2.4; P.lR = -0.2; P.kR = 0.3; P.lL = 0.1; break;
@@ -134,23 +153,71 @@ export function poseHumanoid(rig, e, time) {
       else { load(A, POSES.crouch); mix(smooth((p - 0.5) / 0.5)); }
       break;
     }
-    case 'dash': load(P, POSES.dash); break;
+    case 'dash': load(P, POSES.dash); P.brow = -0.8; P.squint = 0.4; P.hipYaw = 0.2; break;
     case 'crouch': load(P, POSES.crouch); break;
     case 'cast': { load(A, IDLE); load(B, POSES.cast); mix(easeOut(clamp01(p * 3))); P.twist = Math.sin(time * 30) * 0.02; break; }
     case 'raise': { load(A, IDLE); load(B, POSES.raise); mix(easeOut(clamp01(p * 2.5))); break; }
-    case 'victory': { load(A, IDLE); load(B, POSES.victory); mix(easeOut(clamp01(p * 2))); break; }
-    default: { // idle: breathing
+    case 'victory': { load(A, IDLE); load(B, POSES.victory); mix(easeOut(clamp01(p * 2))); P.mouth = 0.45; P.brow = 0.2; break; }
+    default: { // idle: breathing, a slow shift of weight from foot to foot, the head looking around
       load(P, IDLE);
-      const br = Math.sin(time * 2.2 + (e.seed ?? 0));
-      P.bob = br * 0.012; P.headX = br * 0.03; P.aR += br * 0.03;
+      const sd = e.seed ?? 0;
+      const br = Math.sin(time * 2.2 + sd);
+      const sway = Math.sin(time * 0.85 + sd * 3);
+      P.bob = br * 0.012; P.headX = br * 0.03; P.aR += br * 0.03; P.aL -= br * 0.025; P.lean += br * 0.012;
+      P.hipRoll = sway * 0.05; P.side = -sway * 0.035; P.lR += sway * 0.04; P.lL -= sway * 0.04; P.kR += Math.max(0, sway) * 0.08; P.kL += Math.max(0, -sway) * 0.08;
+      P.headY = Math.sin(time * 0.37 + sd) * 0.14; P.headZ = Math.sin(time * 0.53 + sd * 2) * 0.05;
       if (e.style === 'hunch') { P.lean += 0.35; P.headX -= 0.35; P.crouch += 0.08; }
     }
   }
   if (e.style === 'hunch' && name === 'run') { P.lean += 0.3; P.headX -= 0.3; }
-  apply(rig, e);
+  landing(e, name, dt);
+  crossfade(e, name, dt);
+  apply(rig, e, time, dt);
 }
 
-function apply(rig, e) {
+/** Touching down after a jump: knees soak up the fall for a moment. */
+function landing(e, name, dt) {
+  const air = (e.y ?? 0) > 0.08 && !e.hover;
+  if (air) { e._air = true; return; }
+  if (e._air) { e._air = false; if (name !== 'down' && name !== 'dead') e._land = 0.2; }
+  if (e._land > 0) {
+    const k = e._land / 0.2;
+    P.crouch += 0.24 * k; P.lean += 0.14 * k; P.headX -= 0.1 * k;
+    P.lR -= 0.25 * k; P.kR += 0.5 * k; P.lL -= 0.1 * k; P.kL += 0.45 * k;
+    P.aR += 0.15 * k; P.aL += 0.25 * k;
+    e._land -= dt;
+  }
+}
+
+/** When the pose changes (run → attack → idle...), blend from the last pose instead of snapping. */
+function crossfade(e, name, dt) {
+  if (!e._ap) { e._ap = new Float32Array(NK); e._fs = new Float32Array(NK); e._fade = 0; e._an = name; }
+  if (name !== e._an) {
+    const dur = ATTACKS[name] ? 0.06 : name === 'dead' || name === 'air' ? 0.05 : 0.13;
+    for (let i = 0; i < NK; i++) {
+      let v = e._ap[i];
+      if (WRAP.has(KEYS[i])) { v %= PI * 2; if (v > PI) v -= PI * 2; if (v < -PI) v += PI * 2; }
+      e._fs[i] = v;
+    }
+    e._fade = dur; e._fd = dur; e._an = name;
+  }
+  if (e._fade > 0) {
+    const u = smooth(1 - e._fade / e._fd);
+    for (let i = 0; i < NK; i++) { const k = KEYS[i]; P[k] = e._fs[i] + (P[k] - e._fs[i]) * u; }
+    e._fade -= dt;
+  }
+  for (let i = 0; i < NK; i++) e._ap[i] = P[KEYS[i]];
+}
+
+/** A damped spring (follow-through for hair and coat tails). Returns the new value. */
+function spring(e, key, target, dt, k = 140, c = 11) {
+  const v = e[key + 'v'] ?? 0, x = e[key] ?? target;
+  const nv = v + ((target - x) * k - v * c) * dt;
+  e[key + 'v'] = nv; e[key] = x + nv * dt;
+  return e[key];
+}
+
+function apply(rig, e, time = 0, dt = 0) {
   const b = rig.b;
   const s = e.scale ?? 1;
   b.flip.position.set(e.x, e.y + (e.hover ?? 0), e.z);
@@ -159,9 +226,9 @@ function apply(rig, e) {
   const restY = b.hips.position.y;
   const lie = P.lie;
   b.hips.position.y = (restY - P.crouch * restY * 0.45 + P.bob) * (1 - lie) + 0.18 * lie;
-  b.hips.rotation.x = P.flipX;
+  b.hips.rotation.set(P.flipX, P.hipYaw, P.hipRoll);
   b.spine.rotation.set(P.lean, P.twist, P.side);
-  b.head.rotation.set(P.headX, P.headY, 0);
+  b.head.rotation.set(P.headX, P.headY, P.headZ);
   b.armR.rotation.set(P.aR, 0, -P.aRo);
   b.foreR.rotation.x = P.fR;
   b.hand.rotation.x = P.hR;
@@ -169,7 +236,41 @@ function apply(rig, e) {
   b.foreL.rotation.x = P.fL;
   b.legR.rotation.x = P.lR; b.shinR.rotation.x = P.kR;
   b.legL.rotation.x = P.lL; b.shinL.rotation.x = P.kL;
+  // feet stay flat on the ground (counter the leg angles), loosely so in the air
+  const grounded = (e.y ?? 0) < 0.08 && lie < 0.5 && Math.abs(P.flipX) < 0.3;
+  const fk = grounded ? 1 : 0.35;
+  if (b.footR) { b.footR.rotation.x = -(P.lR + P.kR) * fk + P.toeR; b.footL.rotation.x = -(P.lL + P.kL) * fk + P.toeL; }
+  secondary(b, e, time, dt);
   if (b.key) b.key.rotation.z = (e.seed ?? 0) + performance.now() * 0.004;
+}
+
+/** Hair and coat tails lag behind the body; the face blinks, frowns and shouts. */
+function secondary(b, e, time, dt) {
+  if (!b.hair && !b.tailR && !b.mouth) return;
+  const fwd = Math.min(1, Math.abs(e.vx ?? 0) / 7 + (e.anim === 'dash' ? 0.8 : 0));
+  const vy = e.vy ?? 0;
+  if (dt > 0) {
+    if (b.hair) {
+      const target = -0.22 * fwd - P.lean * 0.35 + Math.max(-0.25, Math.min(0.25, -vy * 0.025));
+      b.hair.rotation.x = spring(e, '_hx', target, dt, 160, 10);
+      b.hair.rotation.z = spring(e, '_hz', -P.twist * 0.25 - P.side * 0.8, dt, 120, 9);
+    }
+    if (b.tailR) {
+      const base = 0.15 + 1.0 * fwd + Math.max(0, -vy) * 0.05 + P.lean * 0.5;
+      b.tailR.rotation.x = spring(e, '_tr', base - P.lR * 0.35, dt, 90, 8);
+      b.tailL.rotation.x = spring(e, '_tl', base - P.lL * 0.35, dt, 90, 8);
+      b.tailR.rotation.z = -0.08; b.tailL.rotation.z = 0.08;
+    }
+  }
+  if (b.mouth) {
+    b.mouth.scale.set(1 - P.mouth * 0.25, 0.5 + P.mouth * 3.2, 1);
+    const angry = Math.max(0, -P.brow), worried = Math.max(0, P.brow);
+    b.browR.rotation.z = -0.32 * angry + 0.28 * worried; b.browL.rotation.z = 0.32 * angry - 0.28 * worried;
+    b.browR.position.y += (worried - angry) * 0.012; b.browL.position.y += (worried - angry) * 0.012;
+    const blink = ((time + (e.seed ?? 0) * 7) % 3.7) < 0.11;
+    const ey = blink ? 0.08 : 1 - P.squint * 0.55;
+    b.eyeR.scale.y = ey; b.eyeL.scale.y = ey;
+  }
 }
 
 /** Drones: bob, tilt toward motion, spin the rotor. */
@@ -187,4 +288,5 @@ export function poseDrone(rig, e, time) {
   b.body.rotation.x = tilt;
   if (e.anim === 'dead' || e.anim === 'down') b.body.rotation.z = time * 9;
   b.rotor.rotation.y = time * 28;
+  if (b.wingL) { const f = Math.sin(time * 26 + (e.seed ?? 0)) * 0.6; b.wingR.rotation.y = f; b.wingL.rotation.y = -f; b.rotor.rotation.y = time * 4; }
 }

@@ -14,7 +14,11 @@
     #hud { position: fixed; inset: 0; pointer-events: none; }
     #hud .bar { position: relative; height: 12px; border: 1px solid currentColor; background: #000a; box-shadow: 0 0 8px currentColor; }
     #hud .bar > i { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
-    #heroPanel { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 12px; width: min(330px, 42vw); color: var(--cyan); }
+    #heroPanel { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 12px; width: min(420px, 48vw); color: var(--cyan); display: flex; gap: 10px; align-items: flex-start; }
+    #heroInfo { flex: 1; min-width: 0; }
+    /* Kai's face: a live close-up drawn into this box (the canvas shows through it) */
+    #portrait { width: 78px; height: 78px; flex: none; border: 2px solid var(--cyan); border-radius: 6px; box-shadow: 0 0 12px #3fd4ff88, inset 0 0 10px #3fd4ff55; }
+    #portrait.hurt { border-color: #ff3d6e; box-shadow: 0 0 14px #ff3d6eaa, inset 0 0 10px #ff3d6e66; }
     #heroPanel .row { display: flex; align-items: center; gap: 10px; }
     #heroName { font-weight: 800; letter-spacing: 0.18em; font-size: 15px; }
     #lives { color: var(--pink); letter-spacing: 0.15em; font-size: 14px; }
@@ -69,6 +73,8 @@
     button:hover, button:focus-visible { background: #3fd4ff33; outline: none; box-shadow: 0 0 22px #3fd4ffaa, inset 0 0 14px #3fd4ff55; }
     button.alt { border-color: var(--pink); color: var(--pink); background: #ff4fd818; box-shadow: 0 0 12px #ff4fd866; }
     button.small { font-size: 13px; padding: 8px 16px; }
+    #levelSelect { display: grid; grid-template-columns: repeat(3, minmax(0, max-content)); gap: 8px 10px; justify-content: center; }
+    @media (max-height: 500px) { #levelSelect button.small { font-size: 11px; padding: 6px 10px; } }
     button:disabled { opacity: 0.3; cursor: default; }
     .controls { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 13px; text-align: left; opacity: 0.85; }
     .controls b { color: var(--gold); font-weight: 700; }
@@ -93,7 +99,7 @@
     #stick i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #3fd4ff55; display: block; }
     #rotate { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); font-size: 12px; color: var(--gold); display: none; white-space: nowrap; }
     @media (orientation: portrait) and (pointer: coarse) { #rotate { display: block; top: auto; bottom: 20px; left: 14px; transform: none; white-space: normal; max-width: 42vw; text-align: left; line-height: 1.4; } }
-    @media (max-height: 500px) { #combo b { font-size: 30px; } #heroPanel { width: min(260px, 40vw); } }
+    @media (max-height: 500px) { #combo b { font-size: 30px; } #heroPanel { width: min(330px, 46vw); } #portrait { width: 56px; height: 56px; } }
   </style>
   <!-- One import map, one pinned version. Every addon import goes through "three/addons/". -->
   <script type="importmap">
@@ -108,11 +114,14 @@
 <body>
   <div id="hud">
     <div id="heroPanel" style="display:none">
-      <div class="row"><span id="heroName" class="glow">KAI</span><span id="lives" class="glow"></span></div>
-      <div id="hpBar" class="bar"><i id="hpLag"></i><i id="hpFill"></i></div>
-      <div id="shBar" class="bar"><i id="shFill"></i></div>
-      <div id="weaponRow"><span id="weaponName" class="glow"></span><span id="weaponTier"></span></div>
-      <div id="fury"></div>
+      <div id="portrait"></div>
+      <div id="heroInfo">
+        <div class="row"><span id="heroName" class="glow">KAI</span><span id="lives" class="glow"></span></div>
+        <div id="hpBar" class="bar"><i id="hpLag"></i><i id="hpFill"></i></div>
+        <div id="shBar" class="bar"><i id="shFill"></i></div>
+        <div id="weaponRow"><span id="weaponName" class="glow"></span><span id="weaponTier"></span></div>
+        <div id="fury"></div>
+      </div>
     </div>
     <div id="scorePanel" style="display:none"><div id="score" class="glow">0</div><div id="levelName"></div></div>
     <div id="combo"><b class="glow" id="comboN">0</b><span>HITS</span></div>
@@ -130,8 +139,8 @@
   <div id="menu" class="screen light show">
     <div class="tag">A NEON WIREFRAME BRAWLER</div>
     <h1 class="glow">WIREBOUND</h1>
-    <p>The Time Grid has shattered. Chase its three Shards through a legend-age garden, a steam-age city
-      and a neon future. Fight along the lane, step in and out of depth, and trade up your weapon in every era.</p>
+    <p>The Time Grid has shattered. Chase its six Shards through a legend-age garden, a steam-age city,
+      a neon future, a fairy forest, a rocket-age metropolis and a star fleet. Fight along the lane, step in and out of depth, and trade up your weapon in every era.</p>
     <div class="row">
       <button data-action="play">Play</button>
     </div>

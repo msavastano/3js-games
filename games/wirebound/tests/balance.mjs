@@ -36,7 +36,9 @@ await page.goto(url);
 await page.waitForFunction(() => window.__game, null, { timeout: 30000 });
 
 let failed = false;
-for (let level = 0; level < 3; level++) {
+const NLEVELS = await page.evaluate(() => window.__game.levelCount);
+const FROM = process.argv.includes("--from") ? Number(process.argv[process.argv.indexOf("--from") + 1]) : 0;
+for (let level = FROM; level < NLEVELS; level++) {
   const rows = [];
   for (let run = 0; run < RUNS; run++) {
     const r = await page.evaluate(({ level, run }) => {

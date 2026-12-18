@@ -96,6 +96,10 @@ export class Sfx {
   telegraph() { this.tone({ freq: 880, to: 900, dur: 0.07, type: 'square', vol: 0.12 }); }
   shoot(kind) {
     if (kind === 'arrow') this.noise({ dur: 0.12, vol: 0.25, cutoff: 4000, to: 1000, type: 'bandpass' });
+    else if (kind === 'spore') { this.noise({ dur: 0.18, vol: 0.2, cutoff: 1800, to: 600, type: 'bandpass' }); this.tone({ freq: 900, to: 1300, dur: 0.12, type: 'sine', vol: 0.12 }); }
+    else if (kind === 'ray') this.tone({ freq: 2200, to: 600, dur: 0.22, type: 'sine', vol: 0.2 });
+    else if (kind === 'laser') this.tone({ freq: 1800, to: 180, dur: 0.12, type: 'sawtooth', vol: 0.16 });
+    else if (kind === 'disc') this.tone({ freq: 300, to: 900, dur: 0.2, type: 'triangle', vol: 0.22 });
     else if (kind === 'wave') this.tone({ freq: 400, to: 1600, dur: 0.25, type: 'sawtooth', vol: 0.22 });
     else this.tone({ freq: 1400, to: 300, dur: 0.14, type: 'square', vol: 0.18 });
   }
@@ -119,6 +123,9 @@ export class Sfx {
       fantasy: { bpm: 112, bars: [57, 53, 48, 55], scale: [0, 2, 3, 5, 7, 8, 10], lead: 'triangle', bass: 'triangle' },
       steampunk: { bpm: 124, bars: [50, 50, 55, 53], scale: [0, 2, 3, 5, 7, 8, 11], lead: 'square', bass: 'square' },
       scifi: { bpm: 128, bars: [45, 41, 48, 43], scale: [0, 3, 5, 7, 10], lead: 'sawtooth', bass: 'sawtooth' },
+      fairy: { bpm: 100, bars: [62, 60, 57, 59], scale: [0, 2, 4, 6, 7, 9, 11], lead: 'sine', bass: 'triangle' },
+      retro: { bpm: 132, bars: [53, 58, 48, 53], scale: [0, 2, 4, 5, 7, 9, 10], lead: 'square', bass: 'triangle' },
+      space: { bpm: 118, bars: [50, 46, 48, 45], scale: [0, 2, 3, 5, 7, 8, 10], lead: 'sawtooth', bass: 'square' },
     };
     const song = SONGS[theme] ?? SONGS.fantasy;
     const stepDur = 60 / song.bpm / 4;

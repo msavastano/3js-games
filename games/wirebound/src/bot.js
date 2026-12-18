@@ -85,7 +85,7 @@ export function botIntent(G, out, dt) {
   if (tx === null) {
     for (const c of G.crates) if (c.hp > 0 && c.x > h.x - 3 && c.x - h.x < 14) { crate = c; tx = c.x - reach * 0.7; tz = c.z; break; }
   }
-  if (tx === null) { tx = h.x + 6; tz = -0.8; }
+  if (tx === null) { tx = h.x + 6; tz = (CFG.band.zMin + CFG.band.zMax) / 2; }
 
   const dx = tx - h.x, dz = tz - h.z;
   if (S.dodgeT <= 0 && out.mz === 0) out.mz = Math.abs(dz) > 0.12 ? Math.sign(dz) * Math.min(1, Math.abs(dz) * 2) : 0;
