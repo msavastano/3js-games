@@ -960,7 +960,7 @@ function updatePickups(dt) {
     if (P.time) h.furyT = P.time;
     if (P.lives) h.lives += P.lives;
     G.score += SCORE.pickup; G.levelScore += SCORE.pickup;
-    emit('pickup', { kind: p.kind, label: P.label, x: p.x, z: p.z, color: P.color });
+    emit('pickup', { kind: p.kind, label: P.label, desc: P.desc ?? '', x: p.x, z: p.z, color: P.color });
   }
   G.pickups = G.pickups.filter((p) => !p.taken);
   if (G.shard && !G.shard.taken) {
@@ -1049,4 +1049,5 @@ export const debug = {
   killAll() { for (const e of G.enemies) if (e.state !== 'dead') { e.hp = 1; damageEnemy(e, 999, 3, 0, false); } },
   setWeapon(id) { G.hero.weapon = id; },
   heal() { G.hero.hp = G.hero.maxHp; },
+  drop(kind, x, z) { G.pickups.push(makePickup(kind, x, z, 0)); },
 };

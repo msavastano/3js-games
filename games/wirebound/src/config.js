@@ -29,15 +29,17 @@ export const CFG = {
     chainWindow: 0.32,       // after an attack ends, the next light press continues the combo
   },
   pickups: {
-    health: { heal: 25, label: '+25 HP', color: '#ff4f7a' },
-    feast: { heal: 60, label: '+60 HP', color: '#ff2f5f' },
-    shield: { shield: 50, label: 'SHIELD', color: '#4fc3ff' },
-    fury: { time: 12, mult: 1.6, label: 'FURY ×1.6', color: '#ff9a2f' },
-    life: { lives: 1, label: '1UP', color: '#ffe95a' },
+    // label: the toast on pickup; desc: the line under it; tag: a name floating over it on the ground
+    health: { heal: 25, label: '+25 HP', desc: 'Heals 25 health', color: '#ff4f7a' },
+    feast: { heal: 60, label: '+60 HP', desc: 'Heals 60 health', color: '#ff2f5f' },
+    shield: { shield: 50, label: 'SHIELD', desc: 'Blocks the next 50 damage', tag: 'SHIELD', color: '#4fc3ff' },
+    fury: { time: 12, mult: 1.6, label: 'FURY!', desc: 'Your hits do 60% more damage for 12 seconds', tag: 'FURY +60% DMG', color: '#ff9a2f' },
+    life: { lives: 1, label: '1UP', desc: 'One extra try', tag: '1UP', color: '#ffe95a' },
   },
   dropChance: 0.14,          // chance a regular enemy drops a small health pickup
   camera: { fov: 34, height: 4.8, dist: 15.1, lookY: 1.3, lookZ: -1.2, lead: 1.6, minHalfWidth: 7.5 },
-  fx: { bloomStrength: 0.78, bloomRadius: 0.45, bloomThreshold: 0.14, heroLine: 2.1 },
+  // glow levels as [bloom strength, radius, threshold]; soft keeps line detail readable
+  fx: { glow: { soft: [0.5, 0.3, 0.25], strong: [0.78, 0.45, 0.14] }, heroLine: 2.1 },
 };
 
 export const HERO_COLORS = {

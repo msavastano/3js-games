@@ -40,10 +40,23 @@ const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, sample
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(DPR);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), CFG.fx.bloomStrength, CFG.fx.bloomRadius, CFG.fx.bloomThreshold);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), ...CFG.fx.glow.soft);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-let glowOn = storage.get('wirebound.glow', true);
+const GLOW_LEVELS = ['soft', 'strong', 'off'];
+let glowLevel = storage.get('wirebound.glowLevel', storage.get('wirebound.glow', true) ? 'soft' : 'off');
+if (!GLOW_LEVELS.includes(glowLevel)) glowLevel = 'soft';
+let glowOn = glowLevel !== 'off';
+function applyGlow() {
+  glowOn = glowLevel !== 'off';
+  if (glowOn) [bloom.strength, bloom.radius, bloom.threshold] = CFG.fx.glow[glowLevel];
+}
+function cycleGlow() {
+  glowLevel = GLOW_LEVELS[(GLOW_LEVELS.indexOf(glowLevel) + 1) % GLOW_LEVELS.length];
+  storage.set('wirebound.glowLevel', glowLevel);
+  applyGlow(); updateToggles();
+}
+applyGlow();
 
 // thick lines for fighters and effects, thin lines for animated scenery
 const dyn = new DynBatch(scene, { maxSegs: 36000, maxTris: 36000, fat: true, linewidth: CFG.fx.heroLine });
@@ -118,6 +131,27 @@ function floatText(text, x, y, z, color, size = 18) {
   f.t = 0; f.life = 0.8; f.x = x + (Math.random() - 0.5) * 0.4; f.y = y; f.z = z;
 }
 const _proj = new THREE.Vector3();
+// names floating over shield, Fury and 1UP pickups on the ground, so you know what they are
+const tagPool = [];
+function updateTags() {
+  let n = 0;
+  if (G.level && !quiet && (app.state === 'playing' || app.state === 'paused')) {
+    const w = window.innerWidth, h = window.innerHeight;
+    for (const p of G.pickups) {
+      const P = CFG.pickups[p.kind];
+      if (!P?.tag) continue;
+      _proj.set(p.x, p.y + 1.3, p.z).project(camera);
+      if (_proj.z > 1 || Math.abs(_proj.x) > 1.1) continue;
+      let el = tagPool[n];
+      if (!el) { el = document.createElement('span'); $('#tags').appendChild(el); tagPool.push(el); }
+      if (el._t !== P.tag) { el._t = P.tag; el.textContent = P.tag; el.style.color = P.color; el.style.textShadow = `0 0 6px ${P.color}, 0 0 2px #000`; }
+      el.style.display = 'block';
+      el.style.transform = `translate(${(_proj.x * 0.5 + 0.5) * w}px, ${(-_proj.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
+      n++;
+    }
+  }
+  for (let i = n; i < tagPool.length; i++) if (tagPool[i].style.display !== 'none') tagPool[i].style.display = 'none';
+}
 function updateFloaters(dt) {
   const w = window.innerWidth, h = window.innerHeight;
   for (const f of floaters) {
@@ -176,7 +210,7 @@ function updateHud(dt) {
   ui.weaponName.textContent = w.name;
   ui.weaponName.style.color = w.color;
   ui.weaponTier.textContent = '★'.repeat(w.tier) + '☆'.repeat(4 - w.tier);
-  ui.fury.textContent = h.furyT > 0 ? `FURY ×${CFG.pickups.fury.mult} · ${Math.ceil(h.furyT)}s` : '';
+  ui.fury.textContent = h.furyT > 0 ? `FURY: +${Math.round((CFG.pickups.fury.mult - 1) * 100)}% damage · ${Math.ceil(h.furyT)}s` : '';
   ui.score.textContent = G.score.toLocaleString('en-US');
   ui.levelName.textContent = G.level ? `${G.level.name.toUpperCase()} · ${G.level.year}` : '';
   ui.combo.style.opacity = G.combo >= 3 ? '1' : '0';
@@ -218,7 +252,7 @@ onEvent((type, d) => {
     case 'jump': sfx.jump(); break;
     case 'dash': sfx.dash(); burst(d.x, d.y + 0.8, d.z, HERO_COLORS.body, 10, 3, 0.3, 0); break;
     case 'land': if (d.heavy) { sfx.land(); burst(d.x, 0.1, d.z, '#ffffff', 6, 3, 0.3); } break;
-    case 'pickup': sfx.pickup(); toast(d.label, '', d.color, 1.4); burst(d.x, 0.8, d.z, d.color, 22, 6, 0.6); break;
+    case 'pickup': sfx.pickup(); toast(d.label, d.desc, d.color, d.kind === 'fury' ? 3 : 1.8); burst(d.x, 0.8, d.z, d.color, 22, 6, 0.6); break;
     case 'weapon': {
       const w = WEAPONS[d.id];
       sfx.weapon(); flashScreen(w.color, 0.25);
@@ -379,11 +413,11 @@ document.addEventListener('click', (e) => {
   else if (a === 'retry') beginLevel(G.levelIndex, { score: app.runScoreAtLevelStart, lives: CFG.hero.lives });
   else if (a === 'next') nextLevel();
   else if (a === 'menu') { sfx.stopMusic(); startAttract(); }
-  else if (a === 'glow') { glowOn = !glowOn; storage.set('wirebound.glow', glowOn); updateToggles(); }
+  else if (a === 'glow') cycleGlow();
   else if (a === 'mute') { sfx.setMuted(!sfx.muted); updateToggles(); }
 });
 function updateToggles() {
-  $('#glowBtn').textContent = `Glow: ${glowOn ? 'on' : 'off'}`;
+  $('#glowBtn').textContent = `Glow: ${glowLevel}`;
   $('#muteBtn').textContent = `Sound: ${sfx.muted ? 'off' : 'on'}`;
 }
 function fight() {
@@ -836,7 +870,7 @@ function readIntent() {
 function update(realDt, t) {
   input.pollPad();
   if (input.wasPressed('KeyM')) { sfx.setMuted(!sfx.muted); updateToggles(); }
-  if (input.wasPressed('KeyG') && app.state !== 'playing') { glowOn = !glowOn; updateToggles(); }
+  if (input.wasPressed('KeyG') && app.state !== 'playing') cycleGlow();
   if (app.state === 'playing' && input.action('pause')) setState('paused');
   else if (app.state === 'paused' && input.action('pause')) setState('playing');
   else if (app.state === 'menu' && input.wasPressed('Enter')) beginLevel(0);
@@ -860,6 +894,7 @@ function update(realDt, t) {
   if (app.state !== 'paused') updateParticles(dt);
   updateCamera(realDt, t);
   updateFloaters(app.state === 'paused' ? 0 : realDt);
+  updateTags();
   updateHud(realDt);
 }
 
@@ -940,7 +975,9 @@ window.__game = {
     killAll: gameDebug.killAll,
     setWeapon: gameDebug.setWeapon,
     heal: gameDebug.heal,
-    glow(on) { glowOn = on; updateToggles(); },
+    drop: gameDebug.drop,
+    glow(on) { glowLevel = on === true ? 'soft' : on === false ? 'off' : on; applyGlow(); updateToggles(); },
+    bloom(strength, radius, threshold) { bloom.strength = strength; bloom.radius = radius; bloom.threshold = threshold; },
     screenOf(x, y, z) { _v3.set(x, y, z).project(camera); return { x: (_v3.x * 0.5 + 0.5) * innerWidth, y: (-_v3.y * 0.5 + 0.5) * innerHeight }; },
   },
 };

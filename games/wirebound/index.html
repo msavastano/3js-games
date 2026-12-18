@@ -29,7 +29,7 @@
     #shFill { background: repeating-linear-gradient(90deg, #4fc3ff 0 6px, #ffffff 6px 8px); width: 0%; }
     #weaponRow { margin-top: 6px; font-size: 13px; color: var(--gold); display: flex; gap: 8px; align-items: baseline; }
     #weaponTier { letter-spacing: 0.1em; }
-    #fury { color: #ff9a2f; font-size: 12px; margin-top: 3px; height: 14px; }
+    #fury { color: #ff9a2f; font-size: 12px; font-weight: 800; margin-top: 3px; height: 14px; text-shadow: 0 0 6px #ff9a2f; }
     #scorePanel { position: absolute; right: max(14px, env(safe-area-inset-right)); top: 12px; text-align: right; color: var(--pink); }
     #score { font-size: 24px; font-weight: 800; letter-spacing: 0.08em; }
     #levelName { font-size: 12px; opacity: 0.85; letter-spacing: 0.12em; }
@@ -54,6 +54,8 @@
     #bossCard .t { font-size: 14px; letter-spacing: 0.35em; opacity: 0.9; }
     @keyframes slideIn { from { transform: translateX(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
     #floaters span { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 18px; white-space: nowrap; will-change: transform; display: none; }
+    #tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    #tags span { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 12px; letter-spacing: 0.1em; white-space: nowrap; will-change: transform; opacity: 0.9; display: none; }
     #flash { position: fixed; inset: 0; pointer-events: none; background: #ff2040; opacity: 0; transition: opacity 0.25s; }
     #hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 12px; opacity: 0.6; letter-spacing: 0.08em; white-space: nowrap; }
 
@@ -130,6 +132,7 @@
     <div id="toast"><div class="t1 glow"></div><div class="t2"></div></div>
     <div id="bossCard"><div class="n glow"></div><div class="t"></div></div>
     <div id="floaters"></div>
+    <div id="tags"></div>
     <div id="hint"></div>
     <div id="rotate">Turn your phone sideways for a wider view</div>
   </div>
@@ -151,6 +154,7 @@
       <b>Heavy</b><span><kbd>K</kbd> or <kbd>X</kbd>: launches foes; big weapons do more</span>
       <b>Jump</b><span><kbd>Space</kbd> or <kbd>C</kbd>: jump shockwaves</span>
       <b>Dash</b><span><kbd>Shift</kbd> or <kbd>L</kbd>: dodge through attacks</span>
+      <b>Pickups</b><span>heart heals · shield blocks 50 damage · <b style="color:#ff9a2f">Fury</b> +60% damage for 12 s · 1UP extra try</span>
       <b>Pause</b><span><kbd>P</kbd> / <kbd>Esc</kbd> · mute <kbd>M</kbd> · gamepad works too</span>
     </div>
   </div>
@@ -167,7 +171,7 @@
   <div id="paused" class="screen">
     <h2 class="glow">Paused</h2>
     <div class="row"><button data-action="resume">Resume</button><button class="alt" data-action="retry">Restart era</button></div>
-    <div class="row"><button class="small alt" data-action="glow" id="glowBtn">Glow: on</button><button class="small alt" data-action="mute" id="muteBtn">Sound: on</button><button class="small alt" data-action="menu">Quit to menu</button></div>
+    <div class="row"><button class="small alt" data-action="glow" id="glowBtn">Glow: soft</button><button class="small alt" data-action="mute" id="muteBtn">Sound: on</button><button class="small alt" data-action="menu">Quit to menu</button></div>
   </div>
 
   <div id="clear" class="screen">

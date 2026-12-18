@@ -95,9 +95,14 @@ function runPose(phase, speed01, armed) {
   P.lean = 0.12 + 0.1 * k;
   P.bob = Math.abs(c) * 0.06 * k;
   P.twist = s * 0.14 * k;
-  P.lR = -s * 0.8 * k; P.lL = s * 0.8 * k;
-  P.kR = 0.2 + Math.max(0, Math.sin(phase - 1.0)) * 1.0 * k;
-  P.kL = 0.2 + Math.max(0, Math.sin(phase + PI - 1.0)) * 1.0 * k;
+  // the swinging thigh lifts higher in front than the planted one reaches behind
+  P.lR = -s * 0.8 * k - Math.max(0, Math.cos(phase + 0.2)) * 0.55 * k;
+  P.lL = s * 0.8 * k - Math.max(0, Math.cos(phase + PI + 0.2)) * 0.55 * k;
+  // a leg is forward when sin(phase) > 0 and swinging forward when cos(phase) > 0: the knee folds
+  // during that forward swing (foot off the ground) and stays nearly straight while the foot is
+  // planted and pushing back, so the body visibly travels forward over the planted foot
+  P.kR = 0.12 + Math.max(0, Math.cos(phase + 0.2)) * 1.4 * k + Math.max(0, -Math.cos(phase)) * 0.12 * k;
+  P.kL = 0.12 + Math.max(0, Math.cos(phase + PI + 0.2)) * 1.4 * k + Math.max(0, Math.cos(phase)) * 0.12 * k;
   P.aL = -s * 0.7 * k; P.fL = -0.55 - Math.max(0, s) * 0.6 * k;
   if (armed) { P.aR = -0.4 + s * 0.3 * k; P.fR = -0.9; P.hR = 0.35; } else { P.aR = s * 0.7 * k; P.fR = -0.55 - Math.max(0, -s) * 0.6 * k; }
   // pelvis turns with the forward leg while the chest turns against it; the pelvis drops on the
@@ -240,6 +245,14 @@ function apply(rig, e, time = 0, dt = 0) {
   const grounded = (e.y ?? 0) < 0.08 && lie < 0.5 && Math.abs(P.flipX) < 0.3;
   const fk = grounded ? 1 : 0.35;
   if (b.footR) { b.footR.rotation.x = -(P.lR + P.kR) * fk + P.toeR; b.footL.rotation.x = -(P.lL + P.kL) * fk + P.toeL; }
+  // plant the lower foot: when the legs swing out (a stride, a lunge) the pelvis drops so that foot
+  // stays on the floor instead of hovering. This also gives the run its natural up-and-down.
+  if (grounded && b.footR && b.shinR) {
+    const th = -b.shinR.position.y, sh = -b.footR.position.y;
+    const reach = Math.max(th * Math.cos(P.lR) + sh * Math.cos(P.lR + P.kR), th * Math.cos(P.lL) + sh * Math.cos(P.lL + P.kL));
+    const lift = (b.hips.position.y - reach) - (restY - th - sh);
+    if (lift > 0) b.hips.position.y -= Math.min(lift, 0.3);
+  }
   secondary(b, e, time, dt);
   if (b.key) b.key.rotation.z = (e.seed ?? 0) + performance.now() * 0.004;
 }

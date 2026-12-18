@@ -23,6 +23,7 @@ No build step: `index.html` + ES modules, three.js r187 from a pinned CDN import
 | Jump (also clears shockwaves) | <kbd>Space</kbd> or <kbd>C</kbd> | A | JUMP |
 | Dash (brief invulnerability) | <kbd>Shift</kbd> or <kbd>L</kbd> | B / RB | DASH |
 | Pause, mute | <kbd>P</kbd> / <kbd>Esc</kbd>, <kbd>M</kbd> | Start | II button |
+| Glow: soft, strong or off | <kbd>G</kbd> on menus, or the pause menu | | Pause menu |
 
 ## The eras
 
@@ -59,11 +60,12 @@ open. Walk over one to equip it; a weaker one than you carry is refused.
 
 ## Pickups
 
-Break crates and barrels, or find them dropped by foes:
+Break crates and barrels, or find them dropped by foes. Shield, Fury and 1UP show their name above
+them on the ground, and every pickup says what it did when you grab it:
 
 - **Heart** +25 HP, **Feast** +60 HP. At full health they stay on the ground, dimmed, until you need them
 - **Shield** absorbs 50 damage (blue bar under your health)
-- **Fury** ×1.6 damage for 12 seconds
+- **Fury** (orange lightning bolt) your hits do 60% more damage for 12 seconds; the HUD counts it down
 - **1UP** an extra try
 
 You have 3 tries per era. Losing all of them lets you retry the era with fresh tries.
