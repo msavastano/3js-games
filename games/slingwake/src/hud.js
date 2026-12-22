@@ -65,7 +65,9 @@ export class Hud {
       const ang = Math.atan2(-a.vy, a.vx), rx = W / 2 - m, ry = H / 2 - m, k = Math.min(rx / Math.abs(Math.cos(ang) || 1e-3), ry / Math.abs(Math.sin(ang) || 1e-3)) * 0.92; x = W / 2 + Math.cos(ang) * k; y = H / 2 + Math.sin(ang) * k;
       g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = color; g.globalAlpha = kind === 'cinder' ? 0.95 : Math.max(0.25, 1 - a.d / 90); const z = (kind === 'cinder' ? 9 : 7) * big; g.beginPath(); g.moveTo(z, 0); g.lineTo(-z * 0.7, z * 0.75); g.lineTo(-z * 0.25, 0); g.lineTo(-z * 0.7, -z * 0.75); g.closePath(); g.fill(); g.restore(); return a;
     };
+    if (this.bold) this.rivals(g, cam, W, H, small, rival);
     for (const f of M.flyers) {
+      if (this.bold && f.team) continue;
       if (f === me || !f.alive) continue; const color = f.team ? rival : jack; v.copy(f.pos); v.y += 2.1; const a = mark(v.clone(), color, f.team ? 'rival' : 'crew');
       if (a.front && a.d < 95) {
         const alpha = Math.min(1, 1.25 - a.d / 95), bw = f.team ? 40 : 26; g.globalAlpha = alpha; g.fillStyle = '#0009'; g.fillRect(a.x - bw / 2 - 1, a.y - 1, bw + 2, 5); g.fillStyle = color; g.fillRect(a.x - bw / 2, a.y, (bw * f.guard) / f.maxGuard, 3); if (a.d < 42 || f === me.lock) { g.font = `600 11px ${FONT}`; g.fillText(f.name, a.x, a.y - 6); }
@@ -88,6 +90,34 @@ export class Hud {
     // where hits came from
     for (let i = this.hits.length - 1; i >= 0; i--) { const h = this.hits[i]; if ((h.t += dt) > 1) { this.hits.splice(i, 1); continue; } v.subVectors(h.p, me.pos).applyQuaternion(q.copy(cam.quaternion).invert()); const a = Math.atan2(-v.y, v.x) + (v.z > 0 && Math.hypot(v.x, v.y) < Math.abs(v.z) * 0.3 ? Math.PI / 2 - Math.atan2(-v.y, v.x) : 0); g.strokeStyle = `rgba(255,70,50,${(1 - h.t) * 0.9})`; g.lineWidth = 6; g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) * 0.27, a - 0.28, a + 0.28); g.stroke(); }
     this.status(g, me, W, H, small, dt);
+  }
+
+  /** Bold rival markers: always on screen, with a distance. Filled = in sight, hollow = behind something.
+   *  The nearest one is larger. Off-screen rivals become arrows on an oval around the centre.
+   *  A cream edge keeps them readable in arenas that share the crew's colour. */
+  rivals(g, cam, W, H, small, color) {
+    const M = this.match, me = M.player, list = M.flyers.filter((f) => f.team && f.alive).map((f) => ({ f, d: f.pos.distanceTo(me.pos) })).sort((a, b) => a.d - b.d);
+    const m = small ? 30 : 52, k = small ? 0.8 : 1, cream = '#fff3dc', ink = '#0a151ae6', labels = [];
+    const text = (s, x, y, size, c = cream) => { // nearest first, and a label that would cover another is dropped
+      if (labels.some((l) => Math.abs(l.x - x) < 74 && Math.abs(l.y - y) < 15)) return; labels.push({ x, y });
+      g.font = `700 ${size}px ${FONT}`; g.lineWidth = 3.5; g.strokeStyle = ink; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y);
+    };
+    const shape = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = ink; g.stroke(); g.lineWidth = 3; g.strokeStyle = cream; g.stroke(); g.fillStyle = fill; g.fill(); };
+    list.forEach(({ f, d }, i) => {
+      const top = i === 0, a = this.project(v.copy(f.pos).clone(), cam);
+      if (a.front && a.x > m && a.x < W - m && a.y > m && a.y < H - m) {
+        const y = a.y - Math.min(60, Math.max(16, (1500 / Math.max(a.d, 1)) * (H / 720))) * 0.9 - 10, z = (top ? 9 : 6.5) * k, bw = top ? 46 : 34;
+        shape([[a.x - z, y - z], [a.x + z, y - z], [a.x, y + z * 0.7]], M.arena.clear(me.pos, f.pos) ? color : ink);
+        g.fillStyle = ink; g.fillRect(a.x - bw / 2 - 1, y - z - 11, bw + 2, 5); g.fillStyle = color; g.fillRect(a.x - bw / 2, y - z - 10, (bw * f.guard) / f.maxGuard, 3);
+        if (f.rush > CFG.rush.ramAt && d < 60) { v2.subVectors(me.pos, f.pos).normalize(); if (f.vel.dot(v2) > f.speed * 0.6) text('RAM!', a.x, y - z - 32, 16, '#ff5a48'); }
+        text(top || d < 42 ? `${f.name}  ${Math.round(d)} m` : `${Math.round(d)} m`, a.x, y - z - 16, top ? 13 : 11);
+      } else {
+        const ang = Math.atan2(-a.vy, a.vx), z = (top ? 19 : 13) * k; let x = W / 2 + Math.cos(ang) * Math.min(W * 0.36, H * 0.62), y = H / 2 + Math.sin(ang) * H * 0.34;
+        if (this.touch && x > W - 195 && y > H - 285) { if (W > H) x = W - 195; else y = H - 285; } // stay clear of the thumb buttons
+        const c = Math.cos(ang), n = Math.sin(ang), at = (p, q2) => [x + c * p - n * q2, y + n * p + c * q2]; shape([at(z, 0), at(-z * 0.6, z * 0.72), at(-z * 0.6, -z * 0.72)], color);
+        text(`${Math.round(d)} m`, x - c * (z + 19), y - n * (z + 12) + 4, top ? 14 : 12);
+      }
+    });
   }
 
   /** Guard, boost and speed: two swept bars and a big number, bottom left. */

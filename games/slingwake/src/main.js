@@ -23,9 +23,11 @@ const post = new Post(renderer, scene, camera), rig = new CameraRig(camera), hud
 const input = new Input(renderer.domElement, $('stick')); input.bindButtons($('touch'));
 
 // ---------------------------------------------------------------- settings and progress
-const save = Object.assign({ sens: 1, invert: false, cuts: 2, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', music: 0.6, view: 0, wins: {}, school: 0 }, (() => { try { return JSON.parse(localStorage.getItem('slingwake') ?? '{}'); } catch { return {}; } })());
+const save = Object.assign({ sens: 1, invert: false, cuts: 2, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', music: 0.6, view: 0, wins: {}, school: 0, marks: 1 }, (() => { try { return JSON.parse(localStorage.getItem('slingwake') ?? '{}'); } catch { return {}; } })());
 const store = () => { try { localStorage.setItem('slingwake', JSON.stringify(save)); } catch { /* private mode */ } };
+if (save.school >= 5 && !save.found) { save.school = 1; save.found = 'tip'; } // finished flight school before the Find tip existed: show just that one
 function applySettings() {
+  hud.bold = !!+save.marks; $('sMark').value = save.marks;
   input.sens = save.sens; input.invert = save.invert; rig.action = save.cuts; rig.reduce = save.calm; rig.view = save.view; sfx.musicVol = save.music; if (sfx.music) sfx.music.gain.value = save.music * 0.4;
   $('sSens').value = save.sens; $('sInvert').checked = save.invert; $('sCuts').value = save.cuts; $('sCalm').checked = save.calm; $('sQual').value = save.quality; $('sMusic').value = save.music; quality(save.quality);
 }
@@ -82,21 +84,38 @@ function renderLevels() {
 const DO = { help, pause, menu: () => { sfx.ui(false); menu(); }, back: () => { sfx.ui(); if (back === 'playing') { go('playing'); input.lock(); } else go('menu'); }, restart: () => start(level), next: () => start(match.winner === 0 ? (level + 1) % LEVELS.length : level), view: () => nextView() };
 document.addEventListener('click', (e) => { sfx.unlock(); const b = e.target.closest?.('button'); if (b?.dataset.level) start(+b.dataset.level); else if (b?.dataset.do) DO[b.dataset.do](); });
 $('sSens').oninput = (e) => { save.sens = +e.target.value; applySettings(); store(); }; $('sInvert').onchange = (e) => { save.invert = e.target.checked; applySettings(); store(); }; $('sCuts').onchange = (e) => { save.cuts = +e.target.value; applySettings(); store(); };
-$('sCalm').onchange = (e) => { save.calm = e.target.checked; applySettings(); store(); }; $('sQual').onchange = (e) => { save.quality = e.target.value; applySettings(); store(); }; $('sMusic').oninput = (e) => { save.music = +e.target.value; applySettings(); store(); };
+$('sCalm').onchange = (e) => { save.calm = e.target.checked; applySettings(); store(); }; $('sMark').onchange = (e) => { save.marks = +e.target.value; applySettings(); store(); }; $('sQual').onchange = (e) => { save.quality = e.target.value; applySettings(); store(); }; $('sMusic').oninput = (e) => { save.music = +e.target.value; applySettings(); store(); };
 function nextView() { rig.view = save.view = (rig.view + 1) % VIEWS.length; rig.snap = true; store(); const n = $('viewName'); n.textContent = `Camera: ${VIEWS[rig.view]}`; n.classList.add('show'); clearTimeout(nextView.t); nextView.t = setTimeout(() => n.classList.remove('show'), 1400); }
 
 // ---------------------------------------------------------------- flight school: one tip at a time, cleared by doing it
 const TIPS = [
   { text: () => (input.touch ? 'Drag on the left to fly, on the right to look' : 'Look with the mouse and hold <kbd>W</kbd> to fly'), done: (f, s) => (s.n += f.speed > 14 && f.input.move.lengthSq() > 0.2 ? 1 : 0) > 50 },
+  { text: () => (input.touch ? 'Lost your rivals? Tap <kbd>Find</kbd> to turn to the nearest' : 'Lost your rivals? Press <kbd>C</kbd> to turn to the nearest'), done: () => !!seek.f },
   { text: () => (input.touch ? 'Hold <kbd>Tether</kbd> while looking at a hoop, then let go to sling' : 'Look at a hoop and hold <kbd>right click</kbd> to tether. Let go to sling'), on: 'sling' },
   { text: () => (input.touch ? 'Aim at a rival: the coilbow fires by itself on a lock' : 'Aim at a rival and hold <kbd>left click</kbd>. Faster flight means harder hits'), done: (f) => f.hits > 2 },
   { text: () => 'Knock a rival out, then fly through the cinder they drop to score', on: 'grab' },
   { text: () => `Fill the ring around your sight, then fly straight into a rival to <kbd>ram</kbd> them`, on: 'ram', max: 16 },
 ];
+// Find: a tap swings the view to the nearest rival, holding keeps it there. Steering by hand cancels a tap.
+const seek = { f: null, t: 0 }, seekV = new THREE.Vector3(), seekQ = new THREE.Quaternion();
+/** The rival to show first: nearest, but one behind scenery counts as twice as far. */
+function nearestRival() {
+  let best = null, bd = Infinity; const me = match.player;
+  for (const f of match.flyers) { if (!f.team || !f.alive) continue; const d = f.pos.distanceTo(me.pos) * (match.arena.clear(me.pos, f.pos) ? 1 : 2); if (d < bd) { bd = d; best = f; } }
+  return best;
+}
+function find(me, dt) {
+  const I = me.input, by = Math.abs(I.yaw) + Math.abs(I.pitch); if (!me.alive) { seek.f = null; return; }
+  if (I.find && !seek.held) { seek.f = nearestRival(); seek.t = 0; } seek.held = I.find;
+  if (!seek.f) return; seek.t += dt; if (!seek.f.alive) seek.f = I.find ? nearestRival() : null;
+  if (!seek.f || (!I.find && (seek.t > 0.9 || (seek.t > 0.15 && by > 0.02)))) { seek.f = null; return; }
+  seekV.subVectors(seek.f.pos, me.pos).normalize().applyQuaternion(seekQ.copy(me.quat).invert()); const k = 1 - Math.exp(-9 * dt), flat = Math.hypot(seekV.x, seekV.z);
+  I.yaw += Math.atan2(-seekV.x, -seekV.z) * k * Math.min(1, flat * 3); I.pitch += Math.atan2(seekV.y, flat) * k; if (!I.find && seekV.z < -0.9985) seek.f = null;
+}
 function teach(dt, events) {
   if (!school) { hud.tipText(''); return; } const T = TIPS[school.i]; if (!T) { school = null; return; }
   school.t += dt; school.n ??= 0; const me = match.player, ok = T.on ? events.some((e) => e.type === T.on && (e.f ?? e.a) === me) : T.done(me, school);
-  if (ok || school.t > (T.max ?? 40)) { school = { i: school.i + 1, t: -0.8, n: 0 }; save.school = school.i; store(); hud.tipText(''); } else hud.tipText(school.t > 0 && me.alive && !rig.shot ? T.text() : '');
+  if (ok || school.t > (T.max ?? 40)) { school = { i: save.found === 'tip' ? TIPS.length : school.i + 1, t: -0.8, n: 0 }; save.found = 'yes'; save.school = school.i; store(); hud.tipText(''); } else hud.tipText(school.t > 0 && me.alive && !rig.shot ? T.text() : '');
 }
 
 // ---------------------------------------------------------------- events: one list feeds camera, effects, sound and HUD
@@ -123,11 +142,13 @@ let slowT = 0, slowN = 0, elapsed = 0; const camVel = new THREE.Vector3(), centr
 function stepMatch(dt) { // fixed-size slices keep fast flyers honest
   const n = Math.max(1, Math.ceil(dt * 60 - 0.01)); for (let i = 0; i < n; i++) { match.step(dt / n); if (match.events.length) { events.push(...match.events); match.events.length = 0; } }
 }
+/** Rivals glow in their crew colour, more the further away they are, so they read against the arena. */
+function glowRivals(me) { match.flyers.forEach((f, i) => { views[i].u.uFind.value = f.team && f.alive && !attract && save.marks ? THREE.MathUtils.clamp((f.pos.distanceTo(me.pos) - 8) / 45, 0, 1) * 1.1 : 0; }); }
 function frame(dt) {
   input.poll(); elapsed += dt; events.length = 0; const me = match.player;
   if (state === 'playing') {
     held ||= input.locked;
-    if (input.hit('KeyP', 'Escape', 'Pad9')) pause(); if (input.hit('KeyV', 'Pad3')) nextView(); input.fly(me.input, dt, !!me.lock);
+    if (input.hit('KeyP', 'Escape', 'Pad9')) pause(); if (input.hit('KeyV', 'Pad3')) nextView(); input.fly(me.input, dt, !!me.lock); find(me, dt);
   } else if (state === 'intro') { if (input.hit('Enter', 'Space', 'Pad0', 'Mouse0') || !rig.shot) launch(); }
   else if (state === 'paused' && input.hit('KeyP', 'Pad9')) DO.back();
   else if (state === 'ending') { me.input.move.set(0, 0, 0); me.input.fire = me.input.boost = false; me.input.tether = false; if (match.overT > 1.6 || rig.shot?.t > 5) results(); }
@@ -139,7 +160,7 @@ function frame(dt) {
   for (const e of events) handle(e);
   if (state === 'playing') teach(dt, events);
   if (state !== 'paused') {
-    const vdt = state === 'intro' ? dt : sdt; world.update(vdt, me.pos); match.flyers.forEach((f, i) => views[i].update(f, vdt, world.time));
+    const vdt = state === 'intro' ? dt : sdt; world.update(vdt, me.pos); match.flyers.forEach((f, i) => views[i].update(f, vdt, world.time)); glowRivals(me);
     rig.update(dt, match, views, { director: attract }); views[0].mesh.visible &&= !me.hidden; if (views[0].scarf) views[0].scarf.mesh.visible &&= !me.hidden;
     camVel.copy(rig.vel); fx.update(vdt, views, camera, attract ? camVel : me.alive && !rig.shot ? me.vel : camVel);
   }
@@ -149,7 +170,7 @@ function frame(dt) {
   u.uHurt.value += ((state === 'playing' && me.alive ? Math.max(me.hurtT < 0.25 ? 0.45 : 0, me.guard < me.maxGuard * 0.3 ? 0.35 + 0.15 * Math.sin(elapsed * 7) : 0) : 0) - u.uHurt.value) * Math.min(1, dt * 10); u.uBars.value = attract ? 0 : rig.bars;
   centre.copy(me.pos).addScaledVector(me.vel, 1).project(camera); const seen = fast > 0 && centre.z < 1; u.uC.value.set(seen ? 0.5 + THREE.MathUtils.clamp(centre.x, -0.7, 0.7) * 0.5 : 0.5, seen ? 0.5 + THREE.MathUtils.clamp(centre.y, -0.7, 0.7) * 0.5 : 0.5);
   if (state === 'ending') hud.update(dt, camera, rig, false);
-  if (state === 'playing') { hud.aimPoint = me.alive && !me.tether.on && match.tetherAim(me, aim) > 0 ? aim : null; hud.update(dt, camera, rig, true); $('helmet').classList.toggle('show', !!me.hidden); }
+  if (state === 'playing') { hud.touch = touchy(); hud.aimPoint = me.alive && !me.tether.on && match.tetherAim(me, aim) > 0 ? aim : null; hud.update(dt, camera, rig, true); $('helmet').classList.toggle('show', !!me.hidden); }
   input.end();
 }
 function draw(dt) { renderer.info.reset(); post.render(dt); }
@@ -174,6 +195,6 @@ window.__game = {
     simulate(sec, stop) { let t = 0; while (t < sec && match.phase !== 'over' && !(stop && stop(match))) { match.step(1 / 60); match.events.length = 0; t += 1 / 60; } return { t, score: [...match.score] }; },
     bot(on) { match.botPlayer = on; }, halt() { renderer.setAnimationLoop(null); }, resume() { renderer.setAnimationLoop(loop); }, setLevel(l) { save.quality = 'manual'; setLevel(l); },
     /** Steps n frames of dt and draws only the last one. */
-    advance(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); draw(dt); }, Match, LEVELS, CFG,
+    advance(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); draw(dt); }, Match, LEVELS, CFG, THREE, scene, renderer, post, nearestRival,
   },
 };

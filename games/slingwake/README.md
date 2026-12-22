@@ -34,8 +34,12 @@ textures, sound and music are generated in code.
 | Boost | <kbd>Shift</kbd> | LB | BOOST |
 | Kick off a surface, or dodge in the open | <kbd>Space</kbd> | A or RB | KICK |
 | Roll | <kbd>Q</kbd> / <kbd>E</kbd> | D-pad | |
+| Turn to the nearest rival (hold to keep facing them) | <kbd>C</kbd> | X | Find |
 | Change camera | <kbd>V</kbd> | Y | Cam |
 | Pause, mute | <kbd>P</kbd> or <kbd>Esc</kbd>, <kbd>M</kbd> | Start | II |
+
+Every rival has a marker with a distance: filled when you have a clear line, hollow when something is in the way,
+and an arrow when they are off screen. The nearest is the largest. **Rival markers: Subtle** in the settings tones this down.
 
 ## The arenas
 
@@ -68,6 +72,9 @@ them off, and "Reduce camera motion" calms shake, blur, roll and field-of-view c
 | `src/camera.js` | Views, action cams, fly-in, menu director, slow motion |
 | `src/hud.js`, `src/input.js`, `src/sfx.js` | Display, controls, synthesised sound and music |
 | `src/main.js` | App states, frame loop, settings, flight tips, test hook |
+
+`post.js` filters broken (NaN or infinite) pixels before bloom. Without that, a single one blacks out the whole
+screen on real GPUs. In new shaders, keep the base of `pow` at zero or above: `pow(max(x, 0.0), n)`.
 
 Quality is automatic: it lowers resolution, then shadows, then bloom if frames run long.
 

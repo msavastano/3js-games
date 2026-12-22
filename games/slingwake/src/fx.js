@@ -125,7 +125,7 @@ export class Fx {
     this.prowK = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage); pg.setAttribute('aK', this.prowK);
     this.prowMat = new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: { uT: { value: 0 } },
       vertexShader: 'attribute float aK; varying float vK, vZ, vA; varying vec3 vC, vN, vV; void main(){ vK = aK; vC = instanceColor; vZ = position.z/3.6; vA = atan(position.y,position.x); vec4 mv = viewMatrix*instanceMatrix*vec4(position,1.0); vN = mat3(viewMatrix)*mat3(instanceMatrix)*normal; vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
-      fragmentShader: 'varying float vK, vZ, vA; varying vec3 vC, vN, vV; uniform float uT; void main(){ float f = pow(1.0-abs(dot(normalize(vN),normalize(vV))),1.6); float s = 0.55+0.45*sin(vA*9.0+vZ*7.0-uT*30.0); float a = vK*pow(1.0-vZ,1.5)*(0.18+f)*(0.6+0.6*s); gl_FragColor = vec4(mix(vC,vec3(1.0,0.95,0.85),pow(1.0-vZ,3.0)*0.6)*a*0.7,1.0); }' });
+      fragmentShader: 'varying float vK, vZ, vA; varying vec3 vC, vN, vV; uniform float uT; void main(){ float z = clamp(1.0-vZ,0.0,1.0), f = pow(max(1.0-abs(dot(normalize(vN),normalize(vV))),0.0),1.6); float s = 0.55+0.45*sin(vA*9.0+vZ*7.0-uT*30.0); float a = vK*pow(z,1.5)*(0.18+f)*(0.6+0.6*s); gl_FragColor = vec4(mix(vC,vec3(1.0,0.95,0.85),pow(z,3.0)*0.6)*a*0.7,1.0); }' });
     this.prows = new THREE.InstancedMesh(pg, this.prowMat, n); this.prows.setColorAt(0, c1);
 
     // shock rings
