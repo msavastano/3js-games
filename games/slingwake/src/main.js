@@ -167,6 +167,8 @@ applySettings(); menu(); renderer.setAnimationLoop(loop); $('load').classList.ad
 window.__game = {
   get state() { return state; }, get score() { return match.score[0]; }, get rivalScore() { return match.score[1]; }, get level() { return level; }, get match() { return match; }, get player() { return match.player; }, get rig() { return rig; }, get view() { return VIEWS[rig.view]; }, get quality() { return autoLevel; },
   get drawCalls() { return renderer.info.render.calls; }, get triangles() { return renderer.info.render.triangles; }, start, launch, menu,
+  /** Plain values only: match, player and rig point at each other, so they can't be turned into JSON. */
+  toJSON() { return { state, level, score: match.score[0], rivalScore: match.score[1], view: VIEWS[rig.view], drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
   debug: {
     /** Fast-forwards the rules without drawing. */
     simulate(sec, stop) { let t = 0; while (t < sec && match.phase !== 'over' && !(stop && stop(match))) { match.step(1 / 60); match.events.length = 0; t += 1 / 60; } return { t, score: [...match.score] }; },
