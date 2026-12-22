@@ -8,6 +8,7 @@ Browser 3D games built with [three.js](https://threejs.org).
 |---|---|
 | [Sunveil](games/sunveil/) | Build a Dyson swarm around a moody star: place collector panels on orbits, manage heat and collisions, and turn your shield to block solar flares |
 | [Wirebound](games/wirebound/) | A neon wireframe beat 'em up across six eras (fantasy, steampunk, sci-fi, fairy forest, retro-future city, space fleet): fight in depth, find better weapons, beat a boss per era |
+| [Slingwake](games/slingwake/) | Zero-gravity arena battles between two crews: swing on a tether, build speed, ram rivals and claim the cinders they drop, across three arenas |
 
 Run any game with a static server, e.g. `npx serve games/wirebound`.
 
