@@ -257,7 +257,7 @@ function suitGeometry(crewId, build) {
 // ---------------------------------------------------------------- material
 export function suitMaterial(glow) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1 });
-  m.userData.u = { uFlash: { value: 0 }, uShield: { value: 0 }, uPower: { value: 1 }, uRim: { value: new Color(glow) }, uRimK: { value: 0.3 }, uFade: { value: 0 } };
+  m.userData.u = { uFlash: { value: 0 }, uShield: { value: 0 }, uPower: { value: 1 }, uRim: { value: new Color(glow) }, uRimK: { value: 0.3 }, uFade: { value: 0 }, uFind: { value: 0 } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, m.userData.u);
     sh.vertexShader = sh.vertexShader
@@ -266,7 +266,7 @@ export function suitMaterial(glow) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSurf; varying vec3 vBind;
-        uniform float uFlash, uShield, uPower, uRimK, uFade; uniform vec3 uRim;
+        uniform float uFlash, uShield, uPower, uRimK, uFade, uFind; uniform vec3 uRim;
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n31(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
           return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
@@ -284,7 +284,8 @@ export function suitMaterial(glow) {
         totalEmissiveRadiance += uRim * fres * uRimK + diffuseColor.rgb * 0.22 * (1.0 - vSurf.y * 0.4); // a little fill so suits read in dark arenas
         totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * (fres * 2.2 + 0.12) * uShield;
         totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(1.6, 1.25, 1.0), uFlash * 0.75);
-        if (uFade > 0.0) totalEmissiveRadiance += uRim * smoothstep(0.12, 0.0, n31(vBind * 16.0) - uFade) * 4.0;`);
+        if (uFade > 0.0) totalEmissiveRadiance += uRim * smoothstep(0.12, 0.0, n31(vBind * 16.0) - uFade) * 4.0;`)
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb += uRim * (0.22 + fres * 1.5) * uFind; // after fog, so far rivals keep their colour');
   };
   m.customProgramCacheKey = () => 'slingwake-suit';
   return m;

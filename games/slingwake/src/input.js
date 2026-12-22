@@ -75,7 +75,7 @@ export class Input {
     I.move.set(x, y, z); if (I.move.lengthSq() > 1) I.move.normalize();
     I.fire = this.is('Mouse0', 'KeyJ', 'Pad7', 'BtnFire') || (this.touch && locked);
     I.tether = this.is('Mouse2', 'KeyK', 'Pad6', 'BtnTether'); I.boost = this.is('ShiftLeft', 'ShiftRight', 'Pad4', 'BtnBoost');
-    if (this.hit('Space', 'Pad0', 'Pad5', 'BtnKick')) I.dodge = true;
+    I.find = this.is('KeyC', 'Pad2', 'BtnFind') || this.hit('KeyC', 'Pad2', 'BtnFind'); if (this.hit('Space', 'Pad0', 'Pad5', 'BtnKick')) I.dodge = true;
   }
   end() { this.pressed.clear(); }
 }

@@ -35,9 +35,20 @@ async function open(opts) {
   return { ctx, page, g, adv, shot };
 }
 
+/** One NaN pixel in the scene must never reach the bloom, which would turn the whole screen black. */
+async function badPixel(g) {
+  return g(() => {
+    const { THREE, scene, renderer, post } = __game.debug, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+    const mean = () => { post.render(0); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); let s = 0; for (let i = 0; i < px.length; i += 4) s += px[i] + px[i + 1] + px[i + 2]; return s / (w * h * 3); };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'void main(){ gl_Position = vec4(position.xy * 0.02 + 0.1, 0.0, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(vec3(uintBitsToFloat(0x7fc00000u)), 1.0); }' }));
+    m.frustumCulled = false; m.renderOrder = 1e6; const clean = mean(); scene.add(m); const bad = mean(); scene.remove(m); m.geometry.dispose(); m.material.dispose(); return { clean, bad };
+  });
+}
+
 async function desktop() {
   const { ctx, page, g, adv, shot } = await open({ viewport: { width: 1280, height: 720 } });
   await adv(100); await shot('01-menu');
+  const nan = await badPixel(g); check('a broken pixel cannot black out the screen', nan.clean > 5 && Math.abs(nan.bad - nan.clean) < 1, `${nan.clean.toFixed(1)} to ${nan.bad.toFixed(1)}`);
   await page.click('[data-do=help]'); check('controls open', await page.isVisible('#helpTitle')); await shot('02-controls'); await page.click('#backBtn');
   await page.click('[data-level="0"]'); check('level starts with the fly-in', (await g(() => __game.state)) === 'intro'); await adv(75); await shot('03-fly-in');
   await page.keyboard.press('Space'); await adv(1); check('space skips the fly-in', (await g(() => __game.state)) === 'playing');
@@ -51,6 +62,9 @@ async function desktop() {
   const y0 = await g(() => __game.player.fwd.toArray()); 
   // headless Chromium re-centres a captured pointer after every synthetic move, so send the movement itself
   await g(() => dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', movementX: 240, movementY: 0 }))); await adv(1); const y1 = await g(() => __game.player.fwd.toArray()); const turn = Math.acos(Math.min(1, y0.reduce((a, v, i) => a + v * y1[i], 0))); check('mouse turns the view', turn > 0.2, turn.toFixed(2));
+  // Find: one tap turns to the nearest rival
+  await g(() => { const p = __game.player, n = __game.debug.nearestRival(); p.pos.set(0, 28, 30); p.vel.set(0, 0, 0); window.off = () => { const q = __game.debug.nearestRival(); return p.fwd.angleTo(q.pos.clone().sub(p.pos)); }; p.quat.setFromUnitVectors(new __game.debug.THREE.Vector3(0, 0, -1), p.pos.clone().sub(n.pos).normalize()); }); await adv(1);
+  const a0 = await g(() => off()); await page.keyboard.press('KeyC'); await adv(50); const a1 = await g(() => off()); check('C turns to the nearest rival', a0 > 2 && a1 < 0.15, `${a0.toFixed(2)} to ${a1.toFixed(2)}`);
   // tether to the glass, swing, release
   await g(() => { const p = __game.player; p.pos.set(0, 34, 0); p.vel.set(18, 0, 0); }); await page.mouse.down({ button: 'right' }); await adv(35); const t = await g(() => ({ on: __game.player.tether.on, s: __game.player.speed })); check('right click tethers', t.on); await shot('04-tether');
   await page.mouse.up({ button: 'right' }); await adv(2); const s3 = await g(() => __game.player.speed); check('letting go slings', !(await g(() => __game.player.tether.on)) && s3 >= t.s, `${t.s.toFixed(1)} to ${s3.toFixed(1)}`);

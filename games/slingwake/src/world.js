@@ -110,7 +110,7 @@ function glowMat({ color, inner = 0x000000, power = 2.5, gain = 1, side = THREE.
     uniforms: { uT: { value: 0 }, uC: { value: new Color(color) }, uI: { value: new Color(inner) }, uG: { value: gain }, ...uniforms },
     vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }',
     fragmentShader: `varying vec3 vN, vV, vP; uniform float uT, uG; uniform vec3 uC, uI; ${NOISE} ${extra}
-      void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), ${power.toFixed(2)}); vec3 c = uC * f + uI * (1.0 - f); float a = uG; ${body} gl_FragColor = vec4(c * a, 1.0); }`,
+      void main(){ float f = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), ${power.toFixed(2)}); vec3 c = uC * f + uI * (1.0 - f); float a = uG; ${body} gl_FragColor = vec4(c * a, 1.0); }`,
   });
 }
 
@@ -324,7 +324,7 @@ function buildLongOrgan(A) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vC2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = uv.y; vC2 = instanceColor;');
     sh.vertexShader = sh.vertexShader.replace('varying float vH;', 'varying float vH; ');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vC2; uniform float uT;')
-      .replace('#include <emissivemap_fragment>', 'float fr = pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.0); totalEmissiveRadiance += vC2*(pow(vH,2.2)*0.75 + fr*0.7 + 0.08 + 0.35*pow(0.5+0.5*sin(vH*7.0-uT*2.0),8.0));');
+      .replace('#include <emissivemap_fragment>', 'float fr = pow(max(1.0-abs(dot(normal,normalize(vViewPosition))),0.0),2.0); totalEmissiveRadiance += vC2*(pow(max(vH,0.0),2.2)*0.75 + fr*0.7 + 0.08 + 0.35*pow(0.5+0.5*sin(vH*7.0-uT*2.0),8.0));');
   };
   crysMat.defines = { USE_UV: '' };
   const spire = new THREE.CylinderGeometry(0.34, 1, 1, 6, 1); // tip at +Y, capped with a point
@@ -352,7 +352,7 @@ function buildLongOrgan(A) {
   const aur = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uT: { value: 0 } },
     vertexShader: 'varying vec2 vU; uniform float uT; void main(){ vU = uv; vec3 p = position; p.x += sin(p.z*0.05+uT*0.35)*4.0 + sin(p.z*0.13-uT*0.6)*1.6; p.y += cos(p.z*0.04+uT*0.3)*2.0; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
     fragmentShader: `varying vec2 vU; uniform float uT; ${NOISE} void main(){ float n = vnoise(vec3(vU.x*60.0-uT*0.9, vU.y*1.5, uT*0.15)); float n2 = vnoise(vec3(vU.x*150.0-uT*2.0, 0.0, 3.0));
-      float a = smoothstep(0.0,0.2,vU.y)*pow(1.0-vU.y,1.6)*smoothstep(0.3,0.8,n)*(0.5+0.5*n2)*smoothstep(0.0,0.06,vU.x)*smoothstep(1.0,0.94,vU.x);
+      float a = smoothstep(0.0,0.2,vU.y)*pow(max(1.0-vU.y,0.0),1.6)*smoothstep(0.3,0.8,n)*(0.5+0.5*n2)*smoothstep(0.0,0.06,vU.x)*smoothstep(1.0,0.94,vU.x);
       vec3 c = mix(vec3(0.15,0.95,0.75), vec3(0.8,0.25,1.0), vU.y*1.2); gl_FragColor = vec4(c*a*0.17,1.0); }` });
   for (let i = 0; i < 4; i++) {
     const g = new THREE.PlaneGeometry(len + 30, 15, 150, 1); g.rotateY(Math.PI / 2);

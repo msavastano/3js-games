@@ -65,7 +65,7 @@
     <div id="feed"></div><div id="banner"></div><div id="tip"></div><div id="viewName"></div>
   </div>
   <div id="stick"><i></i></div>
-  <div id="touch"><div data-btn="BtnTether">Tether</div><div data-btn="BtnBoost">Boost</div><div data-btn="BtnKick">Kick</div><div data-btn="BtnFire" class="big">Fire</div></div>
+  <div id="touch"><div data-btn="BtnFind" style="grid-column:2">Find</div><div data-btn="BtnTether">Tether</div><div data-btn="BtnBoost">Boost</div><div data-btn="BtnKick">Kick</div><div data-btn="BtnFire" class="big">Fire</div></div>
   <div id="topBtns"><button data-do="pause" aria-label="Pause">II</button><button data-do="view" aria-label="Change camera">Cam</button></div>
 
   <div id="menu" class="screen">
@@ -84,6 +84,7 @@
       <b>Hold right click / K</b><span>Tether to whatever you are looking at. Let go to sling</span>
       <b>Shift</b><span>Boost</span>
       <b>Space</b><span>Kick off a nearby surface, or dodge in open space</span>
+      <b>C</b><span>Turn to the nearest rival. Hold it to keep facing them</span>
       <b>V</b><span>Camera: chase, shoulder, helmet, wide</span>
       <b>P / Esc, M</b><span>Pause, mute</span>
     </div>
@@ -92,6 +93,7 @@
       <label><input type="checkbox" id="sInvert"> Invert up/down</label>
       <label>Camera cuts <select id="sCuts"><option value="2">All</option><option value="1">Knockouts only</option><option value="0">Off</option></select></label>
       <label><input type="checkbox" id="sCalm"> Reduce camera motion</label>
+      <label>Rival markers <select id="sMark"><option value="1">Bold</option><option value="0">Subtle</option></select></label>
       <label>Quality <select id="sQual"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
       <label>Music <input type="range" id="sMusic" min="0" max="1" step="0.05"></label>
     </div>
