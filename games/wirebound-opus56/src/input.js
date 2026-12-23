@@ -26,7 +26,7 @@ export class Input {
   /** Reads everything once per frame. Presses are true for exactly one frame. */
   read() {
     let mx = this.stick.x, mz = this.stick.y; for (const k of this.keys) if (DIR[k]) { mx += DIR[k][0]; mz += DIR[k][1]; } this.nav = null;
-    const pads = navigator.getGamepads?.() ?? []; for (const p of pads) {
+    let pads = []; try { pads = navigator.getGamepads?.() ?? []; } catch { /* an embedding page may forbid gamepads */ } for (const p of pads) {
       if (!p?.connected || p.mapping !== 'standard') continue; const dead = (v) => (Math.abs(v) < 0.22 ? 0 : v), x = dead(p.axes[0]), y = dead(p.axes[1]), b = p.buttons.map((q) => q.pressed); mx += x + (b[15] ? 1 : 0) - (b[14] ? 1 : 0); mz += y + (b[13] ? 1 : 0) - (b[12] ? 1 : 0);
       if (x || y || b.some(Boolean)) this.use('pad'); const edge = (i) => b[i] && !this.padWas[i]; for (const i in PAD) if (edge(i)) this.hit[PAD[i]] = true; if (edge(9)) this.menu.pause = true;
       const n = [mx > 0.6 ? 1 : mx < -0.6 ? -1 : 0, mz > 0.6 ? 1 : mz < -0.6 ? -1 : 0]; if ((n[0] || n[1]) && !this.navWas) this.nav = n; this.navWas = n[0] || n[1]; if (edge(0)) this.menu.ok = true; if (edge(1)) this.menu.back = true; this.padWas = b; break;
